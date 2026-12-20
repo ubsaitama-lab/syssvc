@@ -6,7 +6,6 @@ plugins {
 android {
     namespace = "dev.syssvc"
     compileSdk = 34
-    ndkVersion = "26.1.10909125"
 
     defaultConfig {
         applicationId = "dev.syssvc"
@@ -14,13 +13,8 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "1.0-stage1"
-        externalNativeBuild {
-            cmake { abiFilters += listOf("arm64-v8a") }
-        }
-    }
 
-    externalNativeBuild {
-        cmake { path = file("../so/CMakeLists.txt") }
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     buildTypes {

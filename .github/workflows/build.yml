@@ -19,19 +19,34 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Android SDK tooling
-        uses: android-actions/setup-android@v3
-
-      - name: Licenses, NDK 26.1.10909125, CMake 3.22.1
-        run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager --install "ndk;26.1.10909125" "cmake;3.22.1" > /dev/null
-          echo "ndk.dir=$ANDROID_HOME/ndk/26.1.10909125" >> "$GITHUB_ENV"
-
       - name: Gradle 8.7 on PATH (no wrapper, no empty-dir crash)
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
+
+      - name: Licenses and NDK (preinstalled SDK, no setup-android)
+        run: |
+          SM="$(command -v sdkmanager || ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -1)"
+          echo "sdkmanager: $SM"
+          yes | "$SM" --licenses > /dev/null 2>&1 || true
+          NDK="$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1 || true)"
+          if [ -z "$NDK" ]; then
+            "$SM" --install "ndk;26.1.10909125" > /dev/null
+            NDK="$ANDROID_HOME/ndk/26.1.10909125"
+          fi
+          echo "NDK=$NDK" >> "$GITHUB_ENV"
+
+      - name: Build libsyssvc.so (arm64, API 26, stripped)
+        run: |
+          set -e
+          TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          OUT=app/src/main/jniLibs/arm64-v8a
+          mkdir -p "$OUT"
+          "$TC/aarch64-linux-android26-clang" -O2 -fPIC -shared -Wall \
+            -o "$OUT/libsyssvc.so" so/door.c so/resolver.c -llog
+          "$TC/llvm-strip" --strip-unneeded "$OUT/libsyssvc.so"
+          file "$OUT/libsyssvc.so"
+          ls -l "$OUT/libsyssvc.so"
 
       - name: Build the module APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
