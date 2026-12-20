@@ -34,10 +34,6 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 
-repositories {
-    maven { url = uri("https://api.xposed.info/") }
-}
-
 dependencies {
     compileOnly("de.robv.android.xposed:api:82")
 }

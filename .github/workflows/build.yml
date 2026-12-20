@@ -13,8 +13,12 @@ jobs:
       - name: Accept Android SDK licenses (lets AGP pull NDK 26.1.10909125)
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
       - uses: gradle/actions/setup-gradle@v4
-      - name: Generate the wrapper
-        run: gradle wrapper --gradle-version 8.7
+      - name: Generate the 8.7 wrapper in an empty dir
+        run: |
+          mkdir -p /tmp/w && cd /tmp/w
+          gradle wrapper --gradle-version 8.7 --no-daemon
+          cp -r gradle gradlew gradlew.bat "$GITHUB_WORKSPACE/"
+          chmod +x "$GITHUB_WORKSPACE/gradlew"
       - name: Build the module APK
         run: ./gradlew :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
