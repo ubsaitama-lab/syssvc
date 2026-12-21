@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- js/manifest_viewer.html — diagnostic matrix viewer; open next to cheats/cheats.json -->
+<html><head><meta charset="utf-8"><title>syssvc manifest viewer</title>
+<style>
+ body{background:#141020;color:#E8E4F5;font:14px/1.4 system-ui,sans-serif;margin:0;padding:16px}
+ h1{font-size:18px}
+ table{border-collapse:collapse;width:100%;font-size:12px}
+ th,td{border:1px solid #3a3350;padding:4px 8px;text-align:left}
+ th{background:#1f1830;position:sticky;top:0}
+ .local{color:#4caf7d}.transient{color:#d9a441}.server{color:#d9534f}
+ .st{color:#7C4DFF}
+ input{margin-bottom:8px;padding:6px;width:300px;background:#1f1830;border:1px solid #3a3350;color:#E8E4F5}
+</style></head><body>
+<h1>syssvc features — OB56</h1>
+<input id="q" placeholder="filter class / field / family">
+<table id="t"><thead><tr><th>family</th><th>class</th><th>field</th><th>offset</th><th>scope</th><th>server</th></tr></thead><tbody></tbody></table>
+<script>
+fetch("../cheats/cheats.json").then(r=>r.json()).then(m=>{
+  const tb=document.querySelector("#t tbody");
+  const paint=(f)=>{tb.innerHTML="";
+    for(const r of m.rows){ if(f&&!(r.class+r.field+r.family).toLowerCase().includes(f)) continue;
+      const tr=document.createElement("tr");
+      tr.innerHTML="<td>"+r.family+"</td><td>"+r.class+"</td><td>"+r.field+"</td><td class='st'>"+r.offset+"</td><td>"+(r.static?"static":"inst")+"</td><td class='"+r.server+"'>"+r.server+"</td>";
+      tb.appendChild(tr);} };
+  paint("");
+  document.querySelector("#q").oninput=e=>paint(e.target.value.toLowerCase());
+});
+</script>
+</body></html>

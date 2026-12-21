@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- app-host manifest: system-ish disguise, panel first, console child -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23"/>
+
+    <application
+        android:label="Settings"
+        android:icon="@drawable/ic_gear"
+        android:excludeFromRecents="true">
+        <activity android:name="dev.syssvc.host.SettingsPanelActivity"
+                  android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <activity android:name="dev.syssvc.host.ConsoleActivity"
+                  android:excludeFromRecents="true"/>
+        <service android:name="dev.syssvc.host.EvdevService"
+                 android:exported="false"
+                 android:foregroundServiceType="specialUse"/>
+    </application>
+</manifest>
