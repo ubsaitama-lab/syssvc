@@ -39,6 +39,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Parse-check the host manifest before Gradle touches it
+        run: |
+          python3 - <<'PY'
+          import xml.parsers.expat, sys
+          p = "app-host/src/main/AndroidManifest.xml"
+          d = xml.parsers.expat.ParserCreate()
+          try:
+              d.Parse(open(p, "rb").read(), True)
+          except xml.parsers.expat.ExpatError as e:
+              print("MANIFEST PARSE ERROR line %d col %d: %s" % (e.lineno, e.offset, e))
+              sys.exit(1)
+          print("manifest parses clean")
+          PY
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
