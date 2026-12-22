@@ -1,13 +1,20 @@
-// Kotlin | EvdevService.kt | Shizuku UserService evdev reader: keys, volume, 3+ finger tap feeds
+// Kotlin | EvdevService.kt | evdev key reader, bound Service host side
 package dev.syssvc.host
 
+import android.app.Service
+import android.content.Intent
+import android.os.IBinder
 import java.io.File
 
-class EvdevService : rikka.shizuku.Shizuku.UserService {
+class EvdevService : Service() {
     private var running = true
     private val listeners = mutableListOf<(String, Int) -> Unit>()
 
+    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+
     override fun onCreate() {
+        super.onCreate()
         Thread { loop() }.start()
     }
 
@@ -32,6 +39,6 @@ class EvdevService : rikka.shizuku.Shizuku.UserService {
         }
     }
 
-    override fun onDestroy() { running = false }
+    override fun onDestroy() { running = false; super.onDestroy() }
     fun add(l: (String, Int) -> Unit) { listeners.add(l) }
 }
