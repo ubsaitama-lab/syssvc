@@ -28,10 +28,12 @@ jobs:
           ls -l app/src/main/jniLibs/arm64-v8a/
       - name: Build module APK
         run: gradle :app:assembleDebug --no-daemon
+      - name: Name it
+        run: cp app/build/outputs/apk/debug/app-debug.apk syssvc-module.apk && ls -l syssvc-module.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: module-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: syssvc-module
+          path: syssvc-module.apk
 
   host:
     runs-on: ubuntu-latest
@@ -52,12 +54,23 @@ jobs:
             grep -q 'app-host' settings.gradle.kts || echo 'include(":app-host")' >> settings.gradle.kts
             gradle :app-host:assembleDebug --no-daemon
           fi
-      - name: Find host APK
-        run: find app-host -name '*.apk' -exec ls -l {} \;
+      - name: Name it
+        run: |
+          APK=$(find app-host -name 'app-debug.apk' | head -1)
+          test -n "$APK" || { echo "no host apk produced"; exit 1; }
+          cp "$APK" syssvc-host.apk
+          ls -l syssvc-host.apk
+      - name: Prove it has a launcher icon and its own package
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | tail -1)
+          "${BT}aapt2" dump badging syssvc-host.apk > badging.txt || true
+          echo "== package / label / launchable"
+          grep -E "^(package:|application-label:|launchable-activity:)" badging.txt || true
+          grep -q "launchable-activity:" badging.txt || { echo "HOST HAS NO LAUNCHER ACTIVITY"; exit 1; }
+          grep -q "dev.syssvc.host" badging.txt || { echo "WRONG PACKAGE"; exit 1; }
+          echo "== sha256 (must differ from the module apk)"
+          sha256sum syssvc-host.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: host-apk
-          path: |
-            app-host/app/build/outputs/apk/debug/app-debug.apk
-            app-host/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: warn
+          name: syssvc-host
+          path: syssvc-host.apk
