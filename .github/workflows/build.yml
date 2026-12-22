@@ -27,9 +27,17 @@ jobs:
             -o app/src/main/jniLibs/arm64-v8a/libsyssvc.so native/src/*.cpp native/src/*.c -llog
           ls -l app/src/main/jniLibs/arm64-v8a/
       - name: Build module APK
-        run: gradle :app:assembleDebug --no-daemon
+        run: gradle :app:assembleDebug --no-daemon --console=plain
       - name: Name it
-        run: cp app/build/outputs/apk/debug/app-debug.apk syssvc-module.apk && ls -l syssvc-module.apk
+        run: |
+          OUT=app/build/outputs/apk/debug
+          ls -l "$OUT" || true
+          APK=$(ls -t "$OUT"/*.apk 2>/dev/null | head -1)
+          if [ -z "$APK" ]; then APK=$(find app -name '*.apk' -type f | head -1); fi
+          test -n "$APK" || { echo "NO MODULE APK"; exit 1; }
+          echo "found: $APK"
+          cp "$APK" syssvc-module.apk
+          ls -l syssvc-module.apk
       - uses: actions/upload-artifact@v4
         with:
           name: syssvc-module
@@ -62,15 +70,19 @@ jobs:
       - name: Build host APK
         run: |
           if [ -f app-host/settings.gradle.kts ]; then
-            cd app-host && gradle assembleDebug --no-daemon
+            cd app-host && gradle assembleDebug --no-daemon --console=plain
           else
             grep -q 'app-host' settings.gradle.kts || echo 'include(":app-host")' >> settings.gradle.kts
-            gradle :app-host:assembleDebug --no-daemon
+            gradle :app-host:assembleDebug --no-daemon --console=plain
           fi
       - name: Name it
         run: |
-          APK=$(find app-host -name 'app-debug.apk' | head -1)
-          test -n "$APK" || { echo "no host apk produced"; exit 1; }
+          OUT=app-host/build/outputs/apk/debug
+          ls -l "$OUT" || true
+          APK=$(ls -t "$OUT"/*.apk 2>/dev/null | head -1)
+          if [ -z "$APK" ]; then APK=$(find app-host -name '*.apk' -type f | head -1); fi
+          if [ -z "$APK" ]; then echo "NO HOST APK — here is the whole output tree:"; find app-host/build -type f 2>/dev/null | head -40; exit 1; fi
+          echo "found: $APK"
           cp "$APK" syssvc-host.apk
           ls -l syssvc-host.apk
       - name: Prove it has a launcher icon and its own package
