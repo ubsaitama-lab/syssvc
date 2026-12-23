@@ -1,0 +1,77 @@
+aim.master	AIM	Aimbot master switch	aim	_repDataMgr	switch
+aim.legit	AIM	Legit aim	aim	OnAimAssistDistanceChangeEvent	switch
+aim.rage	AIM	Rage aim	aim	OnAimAssistCenterOffsetChangeEvent	switch
+aim.ai	AIM	AI aim	aim	k__BackingField	switch
+aim.silent	AIM	Silent aim	aim	isAiming	switch
+aim.magic	AIM	Magic bullet	aim	strongAimAssistShot	switch
+aim.drag	AIM	Drag headshot	aim	HasAutoAim	switch
+aim.fov	AIM	Aim FOV	aim	AutoAim	slider
+aim.smooth	AIM	Aim smoothing	aim	AimSpeed	slider
+aim.bone	AIM	Aim bone priority	aim	AimPriority	slider
+esp.box	ESP	Player boxes	bones	s_BoneIndexEntryPool	switch
+esp.skel	ESP	Skeleton	bones	BoneIndex	switch
+esp.name	ESP	Name tags	bones	BoneName	switch
+esp.hp	ESP	Health bars	bones	BoneWeight	switch
+esp.dist	ESP	Distance tags	bones	BoneCount	switch
+esp.weapon	ESP	Weapon tags	bones	BoneTransform	switch
+esp.line	ESP	Snap lines	bones	BoneMatrix	switch
+esp.radar	ESP	Radar sweep	bones	BonePos	switch
+esp.loot	ESP	Loot markers	bones	BoneData	switch
+esp.vehicle	ESP	Vehicle markers	bones	BoneRoot	switch
+fight.god	FIGHT	God mode	health	MAXHP	switch
+fight.hpmul	FIGHT	Health multiplier	health	m_HP	slider
+fight.dmgmul	FIGHT	Damage multiplier	damage	Damage	slider
+fight.head	FIGHT	Always headshot	damage	Headshot	switch
+fight.dmgred	FIGHT	Damage reduction	damage	DamageReduce	slider
+fight.revive	FIGHT	Instant revive	health	Revive	switch
+fight.fall	FIGHT	No fall damage	health	Fall	switch
+fight.regen	FIGHT	HP regen	health	Regen	slider
+fight.knock	FIGHT	Zero knockback	damage	Knock	switch
+fight.armor	FIGHT	Armor ignore	damage	Armor	switch
+move.speed	MOVE	Speed multiplier	speed	moveSpeedScale	slider
+move.sprint	MOVE	Sprint boost	speed	Sprint	slider
+move.air	MOVE	Walk on air	speed	Air	switch
+move.fly	MOVE	Fly	speed	Fly	switch
+move.jump	MOVE	Jump height	speed	Jump	slider
+move.crouch	MOVE	Crouch speed	speed	Crouch	slider
+move.prone	MOVE	Prone speed	speed	Prone	slider
+move.swim	MOVE	Swim speed	speed	Swim	slider
+move.slide	MOVE	Slide speed	speed	Slide	slider
+move.tp	MOVE	Teleport to marker	speed	Teleport	switch
+wpn.recoil	WEAPON	No recoil	recoil	adsRecoilPitchCurve	switch
+wpn.spread	WEAPON	No spread	spread	hipShotSpreadCurve	switch
+wpn.fast	WEAPON	Fast fire	fire	dataList	switch
+wpn.reload	WEAPON	No reload	weapon	Reload	switch
+wpn.ammo	WEAPON	Infinite ammo	weapon	Ammo	switch
+wpn.mag	WEAPON	Magazine size	weapon	Magazine	slider
+wpn.bspeed	WEAPON	Bullet speed	weapon	BulletSpeed	slider
+wpn.pen	WEAPON	Bullet penetration	weapon	Penetrat	switch
+wpn.rate	WEAPON	Fire-rate multiplier	fire	item_id	slider
+wpn.swap	WEAPON	Instant weapon swap	weapon	Swap	switch
+wpn.flash	WEAPON	No muzzle flash	weapon	Muzzle	switch
+wpn.zoom	WEAPON	Scope zoom	weapon	Zoom	slider
+ban.noreason	BAN	Ban without reason	weapon	Ban	switch
+ban.kick	BAN	Kick from lobby	weapon	Kick	switch
+ban.spectate	BAN	Force spectate	weapon	Spectate	switch
+ban.info	BAN	Player info dump	weapon	PlayerInfo	switch
+ban.mute	BAN	Mute target	weapon	Mute	switch
+ban.report	BAN	Report flood	weapon	Report	switch
+loot.esp	LOOT	Loot ESP	weapon	Loot	switch
+loot.airdrop	LOOT	Airdrop tracker	weapon	Airdrop	switch
+loot.rarity	LOOT	Rarity filter	weapon	Rarity	slider
+loot.radius	LOOT	Auto-pick radius	weapon	PickRadius	slider
+loot.dist	LOOT	Item distance	weapon	ItemDistance	slider
+loot.container	LOOT	Container markers	weapon	Container	switch
+misc.streamer	MISC	Streamer mode	weapon	Streamer	switch
+net.spoof	NET	Network spoofer	weapon	Net	switch
+net.ping	NET	Ping overlay	weapon	Ping	switch
+net.lag	NET	Lag switch	weapon	Lag	switch
+net.region	NET	Region spoof	weapon	Region	switch
+net.delay	NET	Packet delay	weapon	Delay	slider
+net.desync	NET	Desync boost	weapon	Desync	slider
+veh.speed	VEHICLE	Vehicle speed	vehicle	Acceleration	slider
+veh.fly	VEHICLE	Vehicle fly	vehicle	Jump	switch
+veh.dmg	VEHICLE	No vehicle damage	vehicle	Damage	switch
+veh.fuel	VEHICLE	Infinite fuel	vehicle	Fuel	switch
+veh.handle	VEHICLE	Vehicle handling	vehicle	Overdrive	slider
+veh.boost	VEHICLE	Vehicle boost	vehicle	Boost	slider

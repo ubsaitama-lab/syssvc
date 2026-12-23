@@ -1,0 +1,2 @@
+-keep class dev.syssvc.module.NativeBackend { *; }
+-keepclasseswithmembernames class * { native <methods>; }

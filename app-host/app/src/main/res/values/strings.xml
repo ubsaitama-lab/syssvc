@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Settings</string>
+    <string name="a11y_desc">Key capture for keybinds</string>
+    <string name="gate_hint">Search settings</string>
+    <string name="console_title">syssvc</string>
+    <string name="attached">agent attached</string>
+    <string name="detached">agent not running</string>
+    <string name="grant">Grant</string>
+    <string name="start">Start</string>
+    <string name="stop">Stop</string>
+    <string name="bind_hint">Long-press a row to bind</string>
+</resources>

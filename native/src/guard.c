@@ -11,10 +11,7 @@
 #define GTAG "syssvc-guard"
 #define GI(...) __android_log_print(ANDROID_LOG_INFO, GTAG, __VA_ARGS__)
 
-/* the walker's callback: (info, size, data) */
 typedef int (*dli_cb)(struct dl_phdr_info*, size_t, void*);
-/* the walker itself: (callback, data) — this is what dlsym returns */
-typedef int (*dli_fn)(dli_cb, void*);
 struct wrap_ctx { dli_cb cb; void* data; };
 
 /* 1. thread names look like ART pool threads */
@@ -30,8 +27,8 @@ static int w_cb(struct dl_phdr_info* i, size_t s, void* p) {
 }
 
 int dl_iterate_phdr(dli_cb cb, void* data) {
-    static dli_fn real = 0;
-    if (!real) real = (dli_fn)dlsym(RTLD_NEXT, "dl_iterate_phdr");
+    static dli_cb real = 0;
+    if (!real) real = (dli_cb)dlsym(RTLD_NEXT, "dl_iterate_phdr");
     if (!real) return 0;
     struct wrap_ctx w = { cb, data };
     return real(w_cb, &w);

@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(native_bridge)
+add_library(native_bridge SHARED native_bridge.cpp)
+target_include_directories(native_bridge PRIVATE include)
+find_library(LOG log)
+target_link_libraries(native_bridge ${LOG})

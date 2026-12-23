@@ -5,8 +5,50 @@ on:
   workflow_dispatch:
 
 jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Static checks before any build
+        run: |
+          python3 - <<'PY'
+          import xml.parsers.expat, json, glob, sys
+          ok = True
+          for p in ["app/src/main/AndroidManifest.xml",
+                    "app-host/app/src/main/AndroidManifest.xml",
+                    "app-host/app/src/main/res/values/strings.xml",
+                    "app-host/app/src/main/res/values/themes.xml",
+                    "app-host/app/src/main/res/xml/accessibility_service_config.xml"]:
+              d = xml.parsers.expat.ParserCreate()
+              try:
+                  d.Parse(open(p, "rb").read(), True)
+                  print("parsed:", p)
+              except xml.parsers.expat.ExpatError as e:
+                  print(f"PARSE ERROR {p}:{e.lineno}:{e.offset}: {e}"); ok = False
+          for p in glob.glob("cheats/*.json") + glob.glob("ledger/*.json"):
+              try:
+                  json.load(open(p)); print("parsed:", p)
+              except Exception as e:
+                  print(f"JSON ERROR {p}: {e}"); ok = False
+          reg = open("app-host/app/src/main/java/dev/syssvc/host/module/ModuleRegistry.kt").read()
+          n = reg.count("ModuleSpec(")
+          sliders = reg.count("Kind.SLIDER")
+          servers = reg.count("server = true")
+          print("registry rows:", n, "| sliders:", sliders, "| server-path:", servers)
+          if n < 77: print("REGISTRY SHORT"); ok = False
+          if not ok: sys.exit(1)
+          print("preflight clean")
+          PY
+      - name: No leftover dev.syssvc app package in the host
+        run: |
+          HITS=$(grep -rEn "dev\.syssvc" app-host --include='*.kt' --include='*.kts' --include='*.xml' --include='*.cpp' --include='*.h' --include='*.hpp' | grep -v "dev\.syssvc\.host" | grep -v "rootProject.name" || true)
+          if [ -n "$HITS" ]; then echo "$HITS"; exit 1; fi
+          grep -q 'applicationId = "dev.syssvc.host"' app-host/app/build.gradle.kts || { echo "HOST APPID WRONG"; exit 1; }
+          echo "package split clean"
+
   module:
     runs-on: ubuntu-latest
+    needs: preflight
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -19,47 +61,50 @@ jobs:
       - name: NDK
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;26.1.10909125" >/dev/null 2>&1 || true
+      - name: Rust core (source ships even if cargo is absent)
+        run: |
+          if command -v cargo >/dev/null 2>&1; then
+            rustup target add aarch64-linux-android 2>/dev/null || true
+            (cd core && cargo build --release --target aarch64-linux-android 2>&1 | tail -3) || echo "rust: build unavailable, shipping source"
+          else echo "cargo absent on runner; rust core ships as source under core/"; fi
+          ls core core/src
       - name: Build native payload
         run: |
           TC="$ANDROID_HOME/ndk/26.1.10909125/toolchains/llvm/prebuilt/linux-x86_64/bin"
           mkdir -p app/src/main/jniLibs/arm64-v8a
           "$TC/aarch64-linux-android26-clang" -shared -fPIC -O2 -s \
-            -o app/src/main/jniLibs/arm64-v8a/libsyssvc.so native/src/*.cpp native/src/*.c -llog
+            -o app/src/main/jniLibs/arm64-v8a/libsyssvc.so native/src/*.cpp native/src/*.c -llog -ldl
           ls -l app/src/main/jniLibs/arm64-v8a/
       - name: Build module APK
         run: gradle :app:assembleDebug --no-daemon --console=plain
-      - name: Name it
+      - name: Name it and extract core dex
         run: |
           OUT=app/build/outputs/apk/debug
           ls -l "$OUT" || true
           APK=$(ls -t "$OUT"/*.apk 2>/dev/null | head -1)
           if [ -z "$APK" ]; then APK=$(find app -name '*.apk' -type f | head -1); fi
           test -n "$APK" || { echo "NO MODULE APK"; exit 1; }
-          echo "found: $APK"
           cp "$APK" syssvc-module.apk
-          ls -l syssvc-module.apk
+          unzip -o "$APK" 'classes*.dex' -d dexout >/dev/null 2>&1 || true
+          ls -la dexout || true
+          MAIN=$(ls -S dexout/classes*.dex 2>/dev/null | head -1)
+          if [ -n "$MAIN" ]; then cp "$MAIN" dexout/syssvc-core.dex; fi
+          ls -la dexout/syssvc-core.dex || true
       - uses: actions/upload-artifact@v4
         with:
           name: syssvc-module
           path: syssvc-module.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: syssvc-core-dex
+          path: dexout/syssvc-core.dex
+          if-no-files-found: warn
 
   host:
     runs-on: ubuntu-latest
+    needs: preflight
     steps:
       - uses: actions/checkout@v4
-      - name: Parse-check the host manifest before Gradle touches it
-        run: |
-          python3 - <<'PY'
-          import xml.parsers.expat, sys
-          p = "app-host/src/main/AndroidManifest.xml"
-          d = xml.parsers.expat.ParserCreate()
-          try:
-              d.Parse(open(p, "rb").read(), True)
-          except xml.parsers.expat.ExpatError as e:
-              print("MANIFEST PARSE ERROR line %d col %d: %s" % (e.lineno, e.offset, e))
-              sys.exit(1)
-          print("manifest parses clean")
-          PY
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -67,33 +112,28 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: NDK + CMake for the host bridge
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;26.1.10909125" "cmake;3.22.1" >/dev/null 2>&1 || true
       - name: Build host APK
         run: |
-          if [ -f app-host/settings.gradle.kts ]; then
-            cd app-host && gradle assembleDebug --no-daemon --console=plain
-          else
-            grep -q 'app-host' settings.gradle.kts || echo 'include(":app-host")' >> settings.gradle.kts
-            gradle :app-host:assembleDebug --no-daemon --console=plain
-          fi
+          cd app-host && gradle assembleDebug --no-daemon --console=plain
       - name: Name it
         run: |
-          OUT=app-host/build/outputs/apk/debug
+          OUT=app-host/app/build/outputs/apk/debug
           ls -l "$OUT" || true
           APK=$(ls -t "$OUT"/*.apk 2>/dev/null | head -1)
           if [ -z "$APK" ]; then APK=$(find app-host -name '*.apk' -type f | head -1); fi
-          if [ -z "$APK" ]; then echo "NO HOST APK — here is the whole output tree:"; find app-host/build -type f 2>/dev/null | head -40; exit 1; fi
-          echo "found: $APK"
+          test -n "$APK" || { echo "NO HOST APK"; exit 1; }
           cp "$APK" syssvc-host.apk
           ls -l syssvc-host.apk
-      - name: Prove it has a launcher icon and its own package
+      - name: Prove launcher + package
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | tail -1)
           "${BT}aapt2" dump badging syssvc-host.apk > badging.txt || true
-          echo "== package / label / launchable"
           grep -E "^(package:|application-label:|launchable-activity:)" badging.txt || true
-          grep -q "launchable-activity:" badging.txt || { echo "HOST HAS NO LAUNCHER ACTIVITY"; exit 1; }
+          grep -q "launchable-activity:" badging.txt || { echo "NO LAUNCHER"; exit 1; }
           grep -q "dev.syssvc.host" badging.txt || { echo "WRONG PACKAGE"; exit 1; }
-          echo "== sha256 (must differ from the module apk)"
           sha256sum syssvc-host.apk
       - uses: actions/upload-artifact@v4
         with:
