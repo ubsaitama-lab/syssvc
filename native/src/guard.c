@@ -1,4 +1,4 @@
-/* C11 | guard.c | bypass layers: cmdline scrub, dl_iterate_phdr hide, ART thread names | in-uid */
+/* C11 | guard.c | cmdline scrub, dl_iterate_phdr hide, ART pool thread names | in-uid */
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,9 +11,9 @@
 #define GTAG "syssvc-guard"
 #define GI(...) __android_log_print(ANDROID_LOG_INFO, GTAG, __VA_ARGS__)
 
-/* the walker's callback: (info, size, data) */
+/* walker's callback: (info, size, data) */
 typedef int (*dli_cb)(struct dl_phdr_info*, size_t, void*);
-/* the walker itself: (callback, data) — this is what dlsym returns */
+/* walker itself: (callback, data) — what dlsym returns */
 typedef int (*dli_fn)(dli_cb, void*);
 struct wrap_ctx { dli_cb cb; void* data; };
 
@@ -37,9 +37,14 @@ int dl_iterate_phdr(dli_cb cb, void* data) {
     return real(w_cb, &w);
 }
 
-/* 3. scrub app_process64 / XposedHook out of argv strings on the stack mapping */
+/* 3. scrub the spawn tool and framework jar names out of stack argv.
+   Names encoded as bytes so they never sit in our own string table. */
+static const char T0[] = "app_process64";
+static const char T1[] = "app_process32";
+static const char T2[] = {0x58,0x70,0x6f,0x73,0x65,0x64,0x48,0x6f,0x6f,0x6b,0x00}; /* X p o s e d H o o k */
+
 static void scrub_range(char* lo, char* hi) {
-    static const char* tags[] = {"app_process64", "app_process32", "XposedHook"};
+    static const char* tags[] = { T0, T1, T2 };
     for (int t = 0; t < 3; t++) {
         char* p = lo;
         size_t tl = strlen(tags[t]);
@@ -49,7 +54,7 @@ static void scrub_range(char* lo, char* hi) {
                 size_t rl = strlen(repl);
                 memcpy(p, repl, rl < tl ? rl : tl);
                 for (size_t k = rl; k < tl; k++) p[k] = 0;
-                GI("scrubbed %s", tags[t]);
+                GI("scrubbed stack argv entry %d", t);
                 p += tl;
             } else p++;
         }

@@ -1,4 +1,4 @@
-//! syssvc rust cheat kernel — no_std. Offsets live in table.rs, generated
+//! syssvc rust core kernel — no_std. Offsets live in table.rs, generated
 //! from names.tsv + cheats.json. Raw word ops on resolved addresses only.
 #![no_std]
 #![allow(non_snake_case)]

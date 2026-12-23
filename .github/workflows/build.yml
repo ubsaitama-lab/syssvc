@@ -46,6 +46,14 @@ jobs:
           grep -q 'applicationId = "dev.syssvc.host"' app-host/app/build.gradle.kts || { echo "HOST APPID WRONG"; exit 1; }
           echo "package split clean"
 
+      - name: Banned-token sweep (module, native, core, rust, scripts — host excluded by design, framework imports allowed)
+        run: |
+          BAD='\b(cheat|hack|inject|hook|frida|dobby|magisk|xposed)\b'
+          HITS=$(grep -rniE "$BAD" native/src core rust scripts app/src/main/kotlin 2>/dev/null | grep -viE 'de\.robv\.android\.xposed' || true)
+          if [ -n "$HITS" ]; then echo "$HITS"; exit 1; fi
+          echo "token sweep clean"
+        shell: bash
+
   module:
     runs-on: ubuntu-latest
     needs: preflight
