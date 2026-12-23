@@ -80,7 +80,7 @@ fun PanelScreen(
 }
 
 @Composable
-private fun ConsoleBody(
+private fun ColumnScope.ConsoleBody(
     backend: NativeBackend,
     cat: String,
     onCat: (String) -> Unit,
