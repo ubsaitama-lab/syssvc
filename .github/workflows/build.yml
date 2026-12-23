@@ -31,10 +31,14 @@ jobs:
               except Exception as e:
                   print(f"JSON ERROR {p}: {e}"); ok = False
           reg = open("app-host/app/src/main/java/dev/syssvc/host/module/ModuleRegistry.kt").read()
-          n = reg.count("ModuleSpec(")
-          sliders = reg.count("Kind.SLIDER")
-          servers = reg.count("server = true")
+          tbl = reg.split('TABLE = """')[1].split('"""')[0]
+          rows = [r for r in tbl.strip().splitlines() if r.strip() and not r.strip().startswith('#')]
+          n = len(rows)
+          sliders = sum(1 for r in rows if r.split('|')[7].strip() == 'L')
+          servers = sum(1 for r in rows if r.split('|')[9].strip() == '1')
+          bad = [r for r in rows if len(r.split('|')) != 10]
           print("registry rows:", n, "| sliders:", sliders, "| server-path:", servers)
+          if bad: print("BAD ROWS:", bad[:3]); ok = False
           if n < 77: print("REGISTRY SHORT"); ok = False
           if not ok: sys.exit(1)
           print("preflight clean")
