@@ -29,3 +29,10 @@ The panel is rebuilt on the card layout: header with a tinted glyph tile, title 
 ## Still open
 
 Module-side `ForceSvc` is pass 2. Until it exists the chip stays UNBOUND and calls fall through to `NativeBackend`.
+
+## Pass 4 — crash trap, guarded overlay, HyperOS gate
+
+- `SysApp` now installs an uncaught-exception handler: the last trace goes to `filesDir/crash.txt` and the activity prints it into the status line, so a crash is readable on the phone with no logcat.
+- `OverlayService`: `accentColor()` falls back to the default violet when a profile accent string is malformed (that `Color.parseColor` threw straight into the show path). `showPanel()` is one try/catch that reports the failing message in a toast instead of killing the process, and `startForeground` has a no-channel fallback plus a refusal toast.
+- `MainActivity` rebuilt in Compose as the settings page: header tile + gear, hairline, `Settings` title, search pill (numeric keyboard, gate 849206), status chips, SESSION card with the two filled buttons, KEY AND GESTURE BRIDGE card with a live LIVE/OFF pill, then icon-tile rows with chevrons. No matrix rain, so text no longer sits on top of glyphs.
+- `statusText` prints `Overlay failed: …` when the service will not start, so the panel button reports instead of silently dying.

@@ -80,13 +80,33 @@ class OverlayService : Service(), ModuleHost {
     }
 
     private fun startForegroundCompat() {
-        val nm = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(
-            NotificationChannel(CH, getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW))
-        startForeground(1, Notification.Builder(this, CH)
-            .setContentTitle(getString(R.string.notif_title))
-            .setSmallIcon(R.drawable.ic_ball).setOngoing(true).build())
+        val n = runCatching {
+            val nm = getSystemService(NotificationManager::class.java)
+            if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(
+                NotificationChannel(CH, getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW))
+            Notification.Builder(this, CH)
+                .setContentTitle(getString(R.string.notif_title))
+                .setSmallIcon(R.drawable.ic_ball).setOngoing(true).build()
+        }.getOrNull()
+
+        if (n != null) {
+            runCatching { startForeground(1, n) }
+                .onFailure { android.util.Log.e("syssvc", "startForeground(type) failed", it) }
+        }
+        if (n == null || runCatching { startForeground(1, n) }.isFailure) {
+            runCatching {
+                startForeground(1, Notification.Builder(this).setSmallIcon(R.drawable.ic_ball)
+                    .setContentTitle(getString(R.string.notif_title)).setOngoing(true).build())
+            }.onFailure {
+                android.util.Log.e("syssvc", "startForeground fallback failed", it)
+                toast("Foreground start refused")
+            }
+        }
     }
+
+    private fun accentColor(): Int = runCatching {
+        android.graphics.Color.parseColor(engine?.profile?.accent ?: Prefs.accent)
+    }.getOrDefault(0xFF9B7BFF.toInt())
 
     private fun lp(w: Int, h: Int, flags: Int) = WindowManager.LayoutParams(
         w, h,
@@ -96,36 +116,39 @@ class OverlayService : Service(), ModuleHost {
     ).apply { gravity = Gravity.TOP or Gravity.START }
 
     fun showPanel() {
-        hideBall()
-        if (panel != null) return
-        val e = engine ?: return
-        if (!runCatching { android.provider.Settings.canDrawOverlays(this) }.getOrDefault(false)) {
-            toast("Display over other apps is off"); return
-        }
-        val d = resources.displayMetrics.density
-        val host = OverlayComposeHost(this)
-        host.attach {
-            dev.syssvc.ui.theme.SyssvcTheme(androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(e.profile.accent))) {
-                PanelScreen(
-                    engine = e, profile = e.profile,
-                    link = { (backend as? ModuleClient)?.isBound == true },
-                    onGear = { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                    onHide = { e.fire("TOGGLE_OVERLAY") },
-                    onStreamer = { e.fire("STREAMER") },
-                    onBall = { hidePanel(); showBall() },
-                    onDrag = { dx, dy -> movePanel(dx, dy) },
-                    onListen = { }
-                )
-            }
-        }
-        val p = lp((336 * d).toInt(), (448 * d).toInt(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
-        p.x = 24; p.y = 160
         try {
-            wm.addView(host, p); panel = host; panelParams = p
+            hideBall()
+            if (panel != null) return
+            val e = engine ?: run { toast("Engine not ready"); return }
+            if (!runCatching { android.provider.Settings.canDrawOverlays(this) }.getOrDefault(false)) {
+                toast("Display over other apps is off"); return
+            }
+            val d = resources.displayMetrics.density
+            val host = OverlayComposeHost(this)
+            host.attach {
+                dev.syssvc.ui.theme.SyssvcTheme(androidx.compose.ui.graphics.Color(accentColor())) {
+                    PanelScreen(
+                        engine = e, profile = e.profile,
+                        link = { (backend as? ModuleClient)?.isBound == true },
+                        onGear = { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                        onHide = { e.fire("TOGGLE_OVERLAY") },
+                        onStreamer = { e.fire("STREAMER") },
+                        onBall = { hidePanel(); showBall() },
+                        onDrag = { dx, dy -> movePanel(dx, dy) },
+                        onListen = { }
+                    )
+                }
+            }
+            val p = lp((336 * d).toInt(), (448 * d).toInt(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
+            p.x = 24; p.y = 160
+            wm.addView(host, p)
+            panel = host
+            panelParams = p
+            handler.postDelayed({ if (panel === host) runCatching { wm.updateViewLayout(host, p) } }, 120)
         } catch (t: Throwable) {
-            android.util.Log.e("syssvc", "panel add failed", t)
-            runCatching { host.destroy() }
+            android.util.Log.e("syssvc", "panel show failed", t)
+            toast("Panel: " + (t.message ?: t.javaClass.simpleName).take(60))
         }
     }
 
