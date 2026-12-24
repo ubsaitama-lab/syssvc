@@ -42,6 +42,7 @@ import kotlinx.coroutines.launch
 
 private val panelScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
+@OptIn(ExperimentalFoundationApi::class)
 private fun jumpTo(pager: PagerState, i: Int) {
     panelScope.launch { pager.animateScrollToPage(i) }
 }

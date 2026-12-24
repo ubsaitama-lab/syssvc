@@ -36,8 +36,8 @@ object PermBroker {
 
     @Volatile private var hooked = false
 
-    private val onBinder = Runnable { runCatching { runPulse() }.onFailure { Log.e("syssvc", "binder up", it) } }
-    private val onBinderDead = Runnable { /* next resume retries */ }
+    private val onBinder = Shizuku.OnBinderReceivedListener { runPulse() }
+    private val onBinderDead = Shizuku.OnBinderDeadListener { /* next resume retries */ }
     private val onPermResult = Shizuku.OnRequestPermissionResultListener { code, grant ->
         if (code == REQ_SHIZUKU && grant == PackageManager.PERMISSION_GRANTED) runCatching { runPulse() }
     }
