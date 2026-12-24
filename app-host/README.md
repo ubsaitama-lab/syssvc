@@ -1,16 +1,13 @@
 # syssvc
 
-Floating panel + keymap + cheat registry for Free Fire, on a non-rooted device,
-through Shizuposed (LSPosed-over-Shizuku). No root, no APK patching.
+Floating game overlay with a keymap engine, per-game profiles, JNI backend stub
+and a gesture recorder.
 
-Ten sections, 77 entries. Names front the offset; the offset lives behind the name.
+## Setup
 
-## Layers
-- `ui/`      screens: panel, keymap, gestures, profiles
-- `module/`  registry + backends (native socket agent)
-- `cpp/`     bridge to the in-game agent
-- `TapLayer` 3+ finger tap sequences, no density change
-- `KeyAccessibilityService` hardware keys, mouse, volume rocker
-
-## Build
-CI builds `syssvc.apk` and the module APK (`module/`) on every push.
+1. `./gradlew wrapper --gradle-version 8.11.1` (once) — or open in Android Studio.
+2. Create a keystore:
+   ```sh
+   mkdir -p keystore
+   keytool -genkeypair -v -keystore keystore/release.jks -alias syssvc \
+     -keyalg RSA -keysize 4096 -validity 10000 -storetype JKS

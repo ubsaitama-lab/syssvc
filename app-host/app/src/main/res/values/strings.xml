@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Settings</string>
-    <string name="a11y_desc">Key capture for keybinds</string>
-    <string name="gate_hint">Search settings</string>
-    <string name="console_title">syssvc</string>
-    <string name="attached">agent attached</string>
-    <string name="detached">agent not running</string>
-    <string name="grant">Grant</string>
-    <string name="start">Start</string>
-    <string name="stop">Stop</string>
-    <string name="bind_hint">Long-press a row to bind</string>
+    <string name="app_name">syssvc</string>
+    <string name="a11y_desc">Captures volume and power keys and replays recorded gestures for the overlay keymap.</string>
+    <string name="search_hint">Search settings</string>
+    <string name="inject">ACTIVATE PROXY</string>
+    <string name="detect">DETECT GAME</string>
+    <string name="overlay_perm">Draw over other apps</string>
+    <string name="a11y_perm">Key capture service</string>
+    <string name="profiles">Profiles</string>
+    <string name="recorder">Gesture recorder</string>
+    <string name="notif_channel">Overlay</string>
+    <string name="notif_title">syssvc overlay running</string>
 </resources>
