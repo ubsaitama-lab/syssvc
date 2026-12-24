@@ -30,7 +30,7 @@ jobs:
                   json.load(open(p)); print("parsed:", p)
               except Exception as e:
                   print(f"JSON ERROR {p}: {e}"); ok = False
-          reg = open("app-host/app/src/main/java/dev/syssvc/host/module/ModuleRegistry.kt").read()
+          reg = open("app-host/app/src/main/java/dev/syssvc/module/ModuleRegistry.kt").read()
           tbl = reg.split('TABLE = """')[1].split('"""')[0]
           rows = [r for r in tbl.strip().splitlines() if r.strip() and not r.strip().startswith('#')]
           n = len(rows)
