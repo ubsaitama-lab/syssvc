@@ -36,7 +36,11 @@ class ModuleClient(ctx: Context) : CheatBackend {
         const val MSG_RELEASE = 6
     }
 
-    private val app = ctx.applicationContext
+    /* A service builds its fields inside its constructor, before attachBaseContext
+       runs, so applicationContext is still null there. Keep the raw context and
+       resolve the app context on demand instead. */
+    private val ctxRef = ctx
+    private val app: Context get() = ctxRef.applicationContext ?: ctxRef
     private val fallback: CheatBackend = NativeBackend()
 
     @Volatile

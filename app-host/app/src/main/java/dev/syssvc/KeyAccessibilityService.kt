@@ -57,10 +57,22 @@ class KeyAccessibilityService : AccessibilityService() {
             Prefs.ensure(this)
             instance = this
             beat()
+            applyFlags()
             Log.i(TAG, "key service connected")
         } catch (t: Throwable) {
             Log.e(TAG, "key service connect failed", t)
         }
+    }
+
+    /** Force the flags at runtime: an OEM can drop them from the XML. */
+    private fun applyFlags() {
+        val i = serviceInfo ?: AccessibilityServiceInfo()
+        i.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        i.feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
+        i.flags = AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS or
+            AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        i.notificationTimeout = 100
+        runCatching { serviceInfo = i }.onFailure { Log.e(TAG, "serviceInfo set", it) }
     }
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {

@@ -29,7 +29,7 @@ class OverlayService : Service(), ModuleHost {
 
     private lateinit var wm: WindowManager
     var engine: KeymapEngine? = null
-    private val backend: CheatBackend = ModuleClient(this)
+    private val backend: CheatBackend by lazy { ModuleClient(this) }
     private var panel: OverlayComposeHost? = null
     private var ball: OverlayComposeHost? = null
     private var extra: OverlayComposeHost? = null
