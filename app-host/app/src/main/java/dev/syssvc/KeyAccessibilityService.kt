@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Path
 import android.os.SystemClock
+import android.util.Log
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
@@ -14,6 +15,8 @@ import android.view.accessibility.AccessibilityManager
 class KeyAccessibilityService : AccessibilityService() {
 
     companion object {
+        private const val TAG = "syssvc"
+
         var instance: KeyAccessibilityService? = null
             private set
 
@@ -39,9 +42,30 @@ class KeyAccessibilityService : AccessibilityService() {
         }
     }
 
-    override fun onServiceConnected() { instance = this; beat() }
+    override fun onCreate() {
+        super.onCreate()
+        try {
+            Prefs.ensure(this)
+        } catch (t: Throwable) {
+            Log.e(TAG, "a11y prefs", t)
+        }
+    }
 
-    override fun onAccessibilityEvent(e: AccessibilityEvent?) { beat() }
+    override fun onServiceConnected() {
+        try {
+            super.onServiceConnected()
+            Prefs.ensure(this)
+            instance = this
+            beat()
+            Log.i(TAG, "key service connected")
+        } catch (t: Throwable) {
+            Log.e(TAG, "key service connect failed", t)
+        }
+    }
+
+    override fun onAccessibilityEvent(e: AccessibilityEvent?) {
+        try { beat() } catch (t: Throwable) { Log.e(TAG, "a11y event", t) }
+    }
 
     override fun onInterrupt() {}
 
@@ -57,30 +81,37 @@ class KeyAccessibilityService : AccessibilityService() {
 
     /** Returning false = observe only, so the system still handles the volume step. */
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        beat()
-        val svc = OverlayService.instance ?: return false
-        if (event.action == KeyEvent.ACTION_DOWN) {
-            when (event.keyCode) {
-                KeyEvent.KEYCODE_VOLUME_UP -> svc.engine?.dispatch(Trigger.Kind.HW, "VOL+")
-                KeyEvent.KEYCODE_VOLUME_DOWN -> svc.engine?.dispatch(Trigger.Kind.HW, "VOL-")
-                KeyEvent.KEYCODE_POWER -> svc.engine?.dispatch(Trigger.Kind.HW, "PWR")
+        try {
+            beat()
+            val svc = OverlayService.instance ?: return false
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_VOLUME_UP -> svc.engine?.dispatch(Trigger.Kind.HW, "VOL+")
+                    KeyEvent.KEYCODE_VOLUME_DOWN -> svc.engine?.dispatch(Trigger.Kind.HW, "VOL-")
+                    KeyEvent.KEYCODE_POWER -> svc.engine?.dispatch(Trigger.Kind.HW, "PWR")
+                }
             }
+            return !Prefs.volumePassthrough
+        } catch (t: Throwable) {
+            Log.e(TAG, "key event failed", t)
+            return false
         }
-        return !Prefs.volumePassthrough
     }
 
     /** Hand a single tap back to the game. */
     fun tap(x: Float, y: Float) {
-        val p = Path().apply { moveTo(x, y) }
-        dispatchGesture(
-            GestureDescription.Builder()
-                .addStroke(GestureDescription.StrokeDescription(p, 0, 40)).build(), null, null
-        )
+        runCatching {
+            val p = Path().apply { moveTo(x, y) }
+            dispatchGesture(
+                GestureDescription.Builder()
+                    .addStroke(GestureDescription.StrokeDescription(p, 0, 40)).build(), null, null
+            )
+        }.onFailure { Log.e(TAG, "tap failed", it) }
     }
 
     /** Replay a recorded multi-stroke gesture. */
-    fun play(g: dev.syssvc.gesture.Gesture): Boolean {
-        if (g.strokes.isEmpty()) return false
+    fun play(g: dev.syssvc.gesture.Gesture): Boolean = runCatching {
+        if (g.strokes.isEmpty()) return@runCatching false
         val b = GestureDescription.Builder()
         g.strokes.forEach { s ->
             if (s.points.size < 2) return@forEach
@@ -90,6 +121,6 @@ class KeyAccessibilityService : AccessibilityService() {
             }
             b.addStroke(GestureDescription.StrokeDescription(path, s.delayMs, s.durationMs.coerceAtLeast(20)))
         }
-        return dispatchGesture(b.build(), null, null)
-    }
+        dispatchGesture(b.build(), null, null)
+    }.getOrDefault(false)
 }

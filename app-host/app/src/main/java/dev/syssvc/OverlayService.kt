@@ -11,7 +11,6 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
-import android.widget.Toast
 import dev.syssvc.gesture.GestureStore
 import dev.syssvc.module.CheatBackend
 import dev.syssvc.module.ModuleHost
@@ -41,22 +40,26 @@ class OverlayService : Service(), ModuleHost {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        Prefs.init(this); ProfileStore.init(this); GestureStore.init(this)
+        Prefs.ensure(this); ProfileStore.init(this); GestureStore.init(this)
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
-        val e = KeymapEngine(this, backend)
-        engine = e
-        e.onVisibility = { if (it) showPanel() else hidePanel() }
-        e.onStreamer = { g -> if (g) hidePanel(peek = true) else showPanel() }
-        e.onOpen = { what -> if (what == "profiles") showProfiles() else showRecorder() }
-        e.onProfile = { p -> backend.attach(p.id) }
+        try {
+            val e = KeymapEngine(this, backend)
+            engine = e
+            e.onVisibility = { on -> if (on) runCatching { showPanel() } else runCatching { hidePanel() } }
+            e.onStreamer = { g -> runCatching { if (g) hidePanel(peek = true) else showPanel() } }
+            e.onOpen = { what -> runCatching { if (what == "profiles") showProfiles() else showRecorder() } }
+            e.onProfile = { p -> runCatching { backend.attach(p.id) } }
 
-        startForegroundCompat()
-        val pkg = GameWatcher.isGameRunning(this)
-        e.useProfile(ProfileStore.forPackage(pkg))
-        backend.attach(pkg)
-        if (Prefs.tapLayer) attachTapLayer()
-        watchProfiles()
+            startForegroundCompat()
+            val pkg = GameWatcher.isGameRunning(this)
+            e.useProfile(ProfileStore.forPackage(pkg))
+            runCatching { backend.attach(pkg) }
+            if (Prefs.tapLayer) attachTapLayer()
+            watchProfiles()
+        } catch (t: Throwable) {
+            android.util.Log.e("syssvc", "overlay start failed", t)
+        }
     }
 
     private fun watchProfiles() {
@@ -95,12 +98,16 @@ class OverlayService : Service(), ModuleHost {
         hideBall()
         if (panel != null) return
         val e = engine ?: return
+        if (!runCatching { android.provider.Settings.canDrawOverlays(this) }.getOrDefault(false)) {
+            toast("Display over other apps is off"); return
+        }
         val d = resources.displayMetrics.density
         val host = OverlayComposeHost(this)
         host.attach {
             dev.syssvc.ui.theme.SyssvcTheme(androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(e.profile.accent))) {
                 PanelScreen(
                     engine = e, profile = e.profile,
+                    link = { (backend as? ModuleClient)?.isBound == true },
                     onGear = { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
                     onHide = { e.fire("TOGGLE_OVERLAY") },
                     onStreamer = { e.fire("STREAMER") },
@@ -113,13 +120,22 @@ class OverlayService : Service(), ModuleHost {
         val p = lp((336 * d).toInt(), (448 * d).toInt(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
         p.x = 24; p.y = 160
-        wm.addView(host, p); panel = host; panelParams = p
+        try {
+            wm.addView(host, p); panel = host; panelParams = p
+        } catch (t: Throwable) {
+            android.util.Log.e("syssvc", "panel add failed", t)
+            runCatching { host.destroy() }
+        }
     }
 
     fun hidePanel(peek: Boolean = false) {
-        panel?.let { it.destroy(); runCatching { wm.removeView(it) } }
+        try {
+            panel?.let { it.destroy(); runCatching { wm.removeView(it) } }
+        } catch (t: Throwable) {
+            android.util.Log.e("syssvc", "panel remove failed", t)
+        }
         panel = null
-        if (peek) showBall(0.18f)
+        if (peek) runCatching { showBall(0.18f) }
     }
 
     private fun movePanel(dx: Float, dy: Float) {
@@ -150,7 +166,12 @@ class OverlayService : Service(), ModuleHost {
             }
             true
         }
-        wm.addView(host, p); ball = host
+        try {
+            wm.addView(host, p); ball = host
+        } catch (t: Throwable) {
+            android.util.Log.e("syssvc", "ball add failed", t)
+            runCatching { host.destroy() }
+        }
     }
 
     private fun hideBall() { ball?.let { it.destroy(); runCatching { wm.removeView(it) } }; ball = null }
@@ -162,7 +183,7 @@ class OverlayService : Service(), ModuleHost {
         val p = lp((resources.displayMetrics.widthPixels * .9f).toInt(), (420 * resources.displayMetrics.density).toInt(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
         p.x = (resources.displayMetrics.widthPixels * .05f).toInt(); p.y = 140
-        wm.addView(host, p); extra = host
+        addExtra(host, p)
     }
 
     private fun showRecorder() {
@@ -175,9 +196,17 @@ class OverlayService : Service(), ModuleHost {
                 })
             }
         }
-        wm.addView(host, lp(-1, -1,
+        addExtra(host, lp(-1, -1,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL))
-        extra = host
+    }
+
+    private fun addExtra(host: OverlayComposeHost, p: WindowManager.LayoutParams) {
+        try {
+            wm.addView(host, p); extra = host
+        } catch (t: Throwable) {
+            android.util.Log.e("syssvc", "sheet add failed", t)
+            runCatching { host.destroy() }
+        }
     }
 
     private fun closeExtra() {
@@ -192,9 +221,13 @@ class OverlayService : Service(), ModuleHost {
             onTap = { n -> TapBus.emit(n); engine?.dispatch(Trigger.Kind.TAP, n.toString()) }
             replayTap = { x, y -> KeyAccessibilityService.instance?.tap(x, y) }
         }
-        wm.addView(t, lp(-1, -1,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL))
-        tapLayer = t
+        try {
+            wm.addView(t, lp(-1, -1,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL))
+            tapLayer = t
+        } catch (e: Throwable) {
+            android.util.Log.e("syssvc", "tap layer add failed", e)
+        }
     }
 
     fun setTapLayer(on: Boolean) {

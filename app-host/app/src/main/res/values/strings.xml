@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">syssvc</string>
-    <string name="a11y_desc">Captures volume and power keys and replays recorded gestures for the overlay keymap.</string>
+    <string name="app_name">Settings</string>
+    <string name="a11y_desc">Key and gesture bridge. Reads the volume and power keys and replays recorded touches so the floating panel works over other apps.</string>
     <string name="search_hint">Search settings</string>
-    <string name="inject">ACTIVATE PROXY</string>
-    <string name="detect">DETECT GAME</string>
-    <string name="overlay_perm">Draw over other apps</string>
-    <string name="a11y_perm">Key capture service</string>
+    <string name="inject">Open floating panel</string>
+    <string name="detect">Check running apps</string>
+    <string name="overlay_perm">Display over other apps</string>
+    <string name="a11y_perm">Key and gesture bridge</string>
     <string name="profiles">Profiles</string>
     <string name="recorder">Gesture recorder</string>
-    <string name="notif_channel">Overlay</string>
-    <string name="notif_title">syssvc overlay running</string>
+    <string name="notif_channel">System</string>
+    <string name="notif_title">Settings panel active</string>
+    <string name="no_matches">No matches</string>
 </resources>

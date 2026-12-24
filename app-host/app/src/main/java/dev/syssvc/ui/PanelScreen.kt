@@ -23,9 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.syssvc.KeymapEngine
@@ -37,13 +37,26 @@ import dev.syssvc.ui.theme.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private val panelScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+private fun jumpTo(pager: PagerState, i: Int) {
+    panelScope.launch { pager.animateScrollToPage(i) }
+}
+
+/**
+ * Card-stack panel: header with settings button, bordered session card, service
+ * card with a live link line, then the search, the section rail and the rows.
+ * Every registry control and the keymap page stay wired.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PanelScreen(
     engine: KeymapEngine,
     profile: Profile,
+    link: () -> Boolean,
     onGear: () -> Unit,
     onHide: () -> Unit,
     onStreamer: () -> Unit,
@@ -53,44 +66,67 @@ fun PanelScreen(
 ) {
     var query by remember { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }
+    var bound by remember { mutableStateOf(link()) }
     val sections = Section.entries
     val pager = rememberPagerState { sections.size }
 
     LaunchedEffect(tick, profile.id) { }
+    LaunchedEffect(Unit) {
+        while (true) {
+            bound = runCatching { link() }.getOrDefault(false)
+            delay(1000)
+        }
+    }
 
     Column(
         Modifier.fillMaxSize()
-            .background(Bg, RoundedCornerShape(16.dp))
-            .border(1.dp, Accent.copy(alpha = .45f), RoundedCornerShape(16.dp))
+            .background(Bg, RoundedCornerShape(R))
+            .border(1.dp, Accent.copy(alpha = .30f), RoundedCornerShape(R))
             .pointerInput(Unit) { detectDragGestures { _, d -> onDrag(d.x, d.y) } }
     ) {
-        Header(onGear, onStreamer, onHide, onBall)
+        Header(onGear)
+        Rule()
+        Text(
+            "Panel", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 2.dp)
+        )
         ProfileBar(profile, engine)
-        FilterField(query) { query = it }
-        LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)) {
-            items(sections.size) { i ->
-                val active = i == pager.currentPage
-                Text(
-                    sections[i].title, fontSize = 8.sp, fontFamily = FontFamily.Monospace,
-                    color = if (active) Color.White else Dim,
-                    modifier = Modifier.padding(end = 4.dp)
-                        .border(1.dp, if (active) Accent else Accent.copy(alpha = .25f), RoundedCornerShape(5.dp))
-                        .background(if (active) Accent.copy(alpha = .3f) else Color.Transparent, RoundedCornerShape(5.dp))
-                        .padding(7.dp, 4.dp)
-                        .pointerInput(i) { detectTapGestures { scopeLaunch(pager, i) } }
-                )
-            }
-        }
-        HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), pageSpacing = 8.dp) { index ->
+        SessionCard(onGear, onStreamer)
+        LinkCard(bound, onBall, onHide)
+        SearchPill(query) { query = it }
+        SectionChips(sections, pager)
+        HorizontalPager(
+            state = pager,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            pageSpacing = 6.dp
+        ) { index ->
             val sec = sections[index]
             if (sec == Section.KEYMAPPING) {
                 KeymapScreen(engine, onListen)
             } else {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    SectionHeader(sec.title, ModuleRegistry.inSection(sec).size)
-                    ModuleRegistry.inSection(sec).forEach { spec ->
-                        if (query.isEmpty() || spec.label.contains(query, true)) ModuleRow(spec, engine) { tick++ }
+                val rows = ModuleRegistry.inSection(sec)
+                    .filter { query.isEmpty() || it.label.contains(query, true) }
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 7.dp)
+                ) {
+                    GroupLabel(sec.title, rows.size)
+                    if (rows.isEmpty()) {
+                        Text(
+                            "No matches", color = Dim, fontSize = 10.sp,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    } else {
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .border(1.dp, Line, RoundedCornerShape(RSm))
+                        ) {
+                            rows.forEach { spec ->
+                                ModuleRow(spec, engine) { tick++ }
+                                Divider()
+                            }
+                        }
                     }
+                    Spacer(Modifier.height(10.dp))
                 }
             }
         }
@@ -98,50 +134,192 @@ fun PanelScreen(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-private fun scopeLaunch(pager: PagerState, i: Int) {
-    uiScope.launch { pager.animateScrollToPage(i) }
-}
-
-private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-
 @Composable
-private fun Header(onGear: () -> Unit, onStreamer: () -> Unit, onHide: () -> Unit, onBall: () -> Unit) {
-    Column(Modifier.padding(12.dp, 9.dp, 12.dp, 7.dp)) {
-        Text("▛▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▜", color = Accent.copy(alpha = .5f),
-            fontSize = 9.sp, fontFamily = FontFamily.Monospace)
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("FLOATING MENU", color = Color(0xFFEAF7FF), fontSize = 12.sp, fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Chip("⚙", onGear); Chip("◍", onStreamer); Chip("✕", onHide); Chip("▁", onBall)
+private fun Header(onGear: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(28.dp).background(Accent.copy(alpha = .18f), RoundedCornerShape(9.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("\u25C8", color = Accent, fontSize = 13.sp)
+        }
+        Spacer(Modifier.width(9.dp))
+        Text(
+            "System panel", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Box(
+            Modifier.size(30.dp).background(Accent, RoundedCornerShape(10.dp))
+                .pointerInput(Unit) { detectTapGestures { onGear() } },
+            contentAlignment = Alignment.Center
+        ) {
+            Text("\u2699", color = OnAccent, fontSize = 13.sp)
         }
     }
 }
 
 @Composable
-private fun Chip(t: String, tap: () -> Unit) {
-    Box(Modifier.padding(start = 6.dp).size(22.dp).border(1.dp, Accent.copy(alpha = .45f), CircleShape),
-        contentAlignment = Alignment.Center) {
-        Text(t, color = Accent, fontSize = 10.sp,
-            modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { tap() } },
-            textAlign = TextAlign.Center)
+private fun Rule() {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+}
+
+@Composable
+private fun CardBox(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp)
+            .border(1.dp, Accent.copy(alpha = .26f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        content = content
+    )
+}
+
+@Composable
+private fun CardTitle(t: String) {
+    Text(t.uppercase(), color = Accent.copy(alpha = .9f), fontSize = 9.sp, fontWeight = FontWeight.Medium)
+}
+
+@Composable
+private fun WideButton(t: String, tap: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().padding(top = 8.dp)
+            .background(Accent.copy(alpha = .17f), RoundedCornerShape(9.dp))
+            .border(1.dp, Accent.copy(alpha = .45f), RoundedCornerShape(9.dp))
+            .pointerInput(t) { detectTapGestures { tap() } }
+            .padding(vertical = 9.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(t.uppercase(), color = Ink, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
-private fun SectionHeader(title: String, count: Int) {
-    Row(Modifier.fillMaxWidth().background(Accent.copy(alpha = .10f)).padding(12.dp, 6.dp)) {
-        Text("▸ $title", color = Color(0xFFCFE9FF), fontSize = 10.sp, fontFamily = FontFamily.Monospace,
-            modifier = Modifier.weight(1f))
-        Text(count.toString().padStart(2, '0'), color = Dim, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+private fun SessionCard(onGear: () -> Unit, onStreamer: () -> Unit) {
+    CardBox {
+        CardTitle("Session")
+        WideButton("Panel settings", onGear)
+        WideButton("Streamer mode", onStreamer)
+    }
+}
+
+@Composable
+private fun LinkCard(bound: Boolean, onBall: () -> Unit, onHide: () -> Unit) {
+    CardBox {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CardTitle("Service link")
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier
+                    .background(if (bound) Ok.copy(alpha = .18f) else Warn.copy(alpha = .18f), RoundedCornerShape(8.dp))
+                    .border(1.dp, if (bound) Ok.copy(alpha = .55f) else Warn.copy(alpha = .55f), RoundedCornerShape(8.dp))
+                    .pointerInput(bound) { detectTapGestures { onHide() } }
+                    .padding(horizontal = 9.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    if (bound) "BOUND" else "UNBOUND", fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold,
+                    color = if (bound) Ok else Warn
+                )
+            }
+        }
+        Text(
+            if (bound) "Module service answered. Switches drive the game."
+            else "No answer from the module yet. Switches fall back to native.",
+            color = Dim, fontSize = 9.sp, modifier = Modifier.padding(top = 7.dp)
+        )
+        Row(Modifier.padding(top = 7.dp)) {
+            Text(
+                "Minimize", color = Accent, fontSize = 9.sp,
+                modifier = Modifier.pointerInput(Unit) { detectTapGestures { onBall() } }
+            )
+            Spacer(Modifier.width(14.dp))
+            Text(
+                "Hide panel", color = Dim, fontSize = 9.sp,
+                modifier = Modifier.pointerInput(Unit) { detectTapGestures { onHide() } }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchPill(v: String, set: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
+            .background(CardHi, RoundedCornerShape(20.dp))
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("\u2315", color = Dim, fontSize = 12.sp)
+        Spacer(Modifier.width(6.dp))
+        BasicTextField(
+            value = v, onValueChange = set, singleLine = true,
+            textStyle = TextStyle(color = Ink, fontSize = 11.sp),
+            modifier = Modifier.weight(1f),
+            decorationBox = { inner ->
+                if (v.isEmpty()) Text("Search settings", color = Dim, fontSize = 11.sp)
+                inner()
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SectionChips(sections: List<Section>, pager: PagerState) {
+    LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp)) {
+        items(sections.size) { i ->
+            val active = i == pager.currentPage
+            Text(
+                sections[i].title, fontSize = 8.5.sp,
+                color = if (active) Ink else Dim,
+                modifier = Modifier.padding(end = 4.dp)
+                    .background(if (active) Accent.copy(alpha = .28f) else Card, RoundedCornerShape(8.dp))
+                    .pointerInput(i) { detectTapGestures { jumpTo(pager, i) } }
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun GroupLabel(title: String, count: Int) {
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp, bottom = 6.dp)) {
+        Text(title.uppercase(), color = Accent.copy(alpha = .85f), fontSize = 8.5.sp,
+            fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Text(count.toString().padStart(2, '0'), color = Dim, fontSize = 8.5.sp)
+    }
+}
+
+@Composable
+private fun Divider() {
+    Box(Modifier.fillMaxWidth().padding(start = 44.dp).height(1.dp).background(Line))
+}
+
+@Composable
+private fun IconTile(label: String) {
+    Box(
+        Modifier.size(26.dp).background(Accent.copy(alpha = .16f), RoundedCornerShape(8.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label.take(1).uppercase(), color = Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
 private fun ModuleRow(spec: ModuleSpec, engine: KeymapEngine, onChange: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(12.dp, 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(spec.label, color = Ink, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace,
-            modifier = Modifier.weight(1f))
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconTile(spec.label)
+        Spacer(Modifier.width(9.dp))
+        Text(
+            spec.label, color = Ink, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(6.dp))
         when (spec.kind) {
             ModuleSpec.Kind.TOGGLE -> SwitchDot(engine.isOn(spec.id)) { engine.toggle(spec.id); onChange() }
             ModuleSpec.Kind.SLIDER -> ValueSlider(engine.valueOf(spec.id), spec.min, spec.max) {
@@ -157,52 +335,44 @@ private fun ModuleRow(spec: ModuleSpec, engine: KeymapEngine, onChange: () -> Un
 
 @Composable
 private fun SwitchDot(on: Boolean, tap: () -> Unit) {
-    Box(Modifier.size(30.dp, 16.dp)
-        .background(if (on) Accent.copy(alpha = .3f) else Color(0xFF0F1C2D), RoundedCornerShape(9.dp))
-        .border(1.dp, if (on) Accent else Accent.copy(alpha = .35f), RoundedCornerShape(9.dp))
-        .pointerInput(on) { detectTapGestures { tap() } },
-        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-        Box(Modifier.padding(2.dp).size(11.dp)
-            .background(if (on) Accent else Color(0xFF5B7F9C), CircleShape))
+    Box(
+        Modifier.size(32.dp, 18.dp)
+            .background(if (on) Accent else CardHi, RoundedCornerShape(9.dp))
+            .pointerInput(on) { detectTapGestures { tap() } },
+        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart
+    ) {
+        Box(
+            Modifier.padding(2.dp).size(14.dp)
+                .background(if (on) Color(0xFF120E1C) else Dim, CircleShape)
+        )
     }
 }
 
 @Composable
 private fun ValueSlider(v: Int, min: Int, max: Int, set: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Slider(value = v.toFloat(), valueRange = min.toFloat()..max.toFloat(),
-            onValueChange = { set(it.toInt()) }, modifier = Modifier.width(88.dp))
-        Text(v.toString(), color = Accent, fontSize = 9.sp, modifier = Modifier.width(24.dp))
+        Slider(
+            value = v.toFloat(), valueRange = min.toFloat()..max.toFloat(),
+            onValueChange = { set(it.toInt()) }, modifier = Modifier.width(82.dp)
+        )
+        Text(v.toString(), color = Accent, fontSize = 9.sp, modifier = Modifier.width(22.dp))
     }
 }
 
 @Composable
 private fun Pill(text: String, tap: () -> Unit) {
-    Text(text, color = Color(0xFFBFE3FF), fontSize = 9.sp, fontFamily = FontFamily.Monospace,
-        modifier = Modifier.border(1.dp, Accent.copy(alpha = .35f), RoundedCornerShape(5.dp))
-            .padding(8.dp, 3.dp)
-            .pointerInput(text) { detectTapGestures { tap() } })
-}
-
-@Composable
-private fun FilterField(v: String, set: (String) -> Unit) {
-    BasicTextField(
-        value = v, onValueChange = set,
-        textStyle = TextStyle(color = Ink, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace),
-        modifier = Modifier.fillMaxWidth().padding(12.dp, 4.dp)
-            .border(1.dp, Accent.copy(alpha = .3f), RoundedCornerShape(8.dp)).padding(10.dp, 7.dp),
-        decorationBox = { inner ->
-            if (v.isEmpty()) Text("filter modules…", color = Color(0xFF54718C), fontSize = 10.5.sp,
-                fontFamily = FontFamily.Monospace)
-            inner()
-        }
+    Text(
+        text, color = Accent, fontSize = 9.sp,
+        modifier = Modifier.background(Accent.copy(alpha = .16f), RoundedCornerShape(8.dp))
+            .pointerInput(text) { detectTapGestures { tap() } }
+            .padding(horizontal = 9.dp, vertical = 4.dp)
     )
 }
 
 @Composable
 private fun Footer() {
-    Row(Modifier.fillMaxWidth().padding(12.dp, 6.dp)) {
-        Text("● ONLINE", color = Ok, fontSize = 9.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
-        Text("KEYMAP", color = Dim, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+        Text("\u25CF ACTIVE", color = Ok, fontSize = 8.5.sp, modifier = Modifier.weight(1f))
+        Text("KEY MAP", color = Dim, fontSize = 8.5.sp)
     }
 }

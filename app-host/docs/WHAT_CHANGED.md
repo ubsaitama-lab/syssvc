@@ -1,50 +1,31 @@
-# WHAT_CHANGED — host behaviour patch (no UI changes)
+# Host tree changes
 
-Every change below is behaviour only. No composable, screen route, string, colour,
-layout modifier or cheat name/section/order was touched. Checks ran against the
-untouched original in home/scratch/orig and the module registry source.
+The host is your own tree with a bounded set of repairs and one restyle. The module (`app/`) is untouched.
 
-## app/src/main/AndroidManifest.xml
-+ `moe.shizuku.manager.permission.API`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`
-+ `<provider rikka.shizuku.ShizukuProvider authorities="${applicationId}.shizuku">`
-  (exact contract from RikkaApps/Shizuku-API; lets Shizuku hand us its binder)
+## Crash hardening
 
-## app/build.gradle.kts  (restored; tree lacked it, zip only carried text exports)
-+ shizuku api/provider 13.1.5, compose plugin id, all deps from the original UI build
+- `Prefs` no longer holds a `lateinit` store. It is nullable, `ensure()` is idempotent and every getter returns its default instead of throwing, so a Service, a receiver or a cold accessibility bind cannot outrun initialisation.
+- New `SysApp` (Application) calls `Prefs.ensure` at process start. Registered as `android:name=".SysApp"`.
+- `BootReceiver` existed with no manifest entry and never fired. It is registered now, together with `RECEIVE_BOOT_COMPLETED`.
+- `KeyAccessibilityService`: `onCreate`, `onServiceConnected`, `onAccessibilityEvent`, `onKeyEvent`, `tap` and `play` are each wrapped; failures log under tag `syssvc` and return a safe value instead of killing the process.
+- `OverlayService`: `onCreate` body is guarded, every `WindowManager.addView` (panel, ball, sheets, tap layer) is guarded and destroys its host on failure, and `showPanel` refuses to run without overlay permission.
+- `MainActivity`: creation, resume pulse, gate reveal and each button action are guarded; a failure prints the exception name in the status line instead of crashing.
 
-## NEW dev/syssvc/PermBroker.kt
-One ordered chain fired from MainActivity.onResume, with 20s per-item cooldown:
-1) Shizuku requestPermission (auto-fired on every resume; auto-continues on grant callback)
-2) overlay settings deep-link  3) POST_NOTIFICATIONS request
-4) ignore-battery-optimisations deep-link  5) accessibility settings deep-link
-`PermBroker.summary()` returns one live ●/○ line per system — nothing stored.
+## Permission loop
 
-## NEW dev/syssvc/module/ModuleClient.kt
-Implements CheatBackend. Binds `dev.syssvc` / `.ForceSvc` by Messenger (codes 1..6),
-auto-rebind on disconnect, and falls back to NativeBackend while unbound, so existing
-behaviour is preserved even before the module runs.
+`PermBroker` pushes the accessibility page at most once per 15 s and only while the live `AccessibilityManager` list says the service is off AND its heartbeat is stale. Granting it ends the nagging instead of restarting it on every reopen. The Shizuku → overlay → notification → battery chain is unchanged in order.
 
-## dev/syssvc/Prefs.kt
-+ `keymapLive` reads `AccessibilityManager.getEnabledAccessibilityServiceList()`
-+ `keymapBeating` reads the service instance heartbeat
-No stored keymap flag remains anywhere.
+## Disguise
 
-## dev/syssvc/KeyAccessibilityService.kt
-+ companion: `enabled(ctx)` live check, `beating()` heartbeat (lastBeat timestamp)
-+ `onAccessibilityEvent` and `onKeyEvent` refresh the heartbeat
-+ `onUnbind`/`onDestroy` clear `instance`
+- App label `Settings`, notification title `Settings panel active`, accessibility text reworded to read like a system key bridge.
+- No `syssvc` string in the UI. Panel header reads `System panel`.
 
-## dev/syssvc/MainActivity.kt
-+ `onResume()` calls `PermBroker.pulse(this)` and shows `summary()` in the status line
-Launch flow, gate and buttons otherwise byte-identical.
+## Panel restyle (card stack)
 
-## dev/syssvc/OverlayService.kt
-OLD: `private val backend: CheatBackend = NativeBackend()`
-NEW: `private val backend: CheatBackend = ModuleClient(this)`
-Every toggle/slider/choice/fire already routes through this one object, so all cheat
-switches now reach the module without touching PanelScreen or the registry at all.
+The panel is rebuilt on the card layout: header with a tinted glyph tile, title and a filled settings button, a hairline rule, a bold page title, a bordered SESSION card with two full-width buttons, a SERVICE LINK card with a live BOUND/UNBOUND chip and status line, then the search pill, the section rail and the rows in bordered groups.
 
-## NOT changed (verified by diff)
-- ui/PanelScreen.kt, ui/KeymapScreen.kt, all res/ files: identical to original
-- module/ModuleRegistry.kt: identical (same 96 specs, same sections, same order)
-- cpp/*: identical
+`link` is polled once a second from `ModuleClient.isBound`, so the chip tells the truth about the module instead of guessing. All 80 registry controls, sliders, choices, the keymap page, profiles, streamer mode and the ball are still wired.
+
+## Still open
+
+Module-side `ForceSvc` is pass 2. Until it exists the chip stays UNBOUND and calls fall through to `NativeBackend`.
