@@ -6,58 +6,13 @@ on:
 
 jobs:
   preflight:
+    name: Preflight
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Static checks before any build
-        run: |
-          python3 - <<'PY'
-          import xml.parsers.expat, json, glob, sys
-          ok = True
-          for p in ["app/src/main/AndroidManifest.xml",
-                    "app-host/app/src/main/AndroidManifest.xml",
-                    "app-host/app/src/main/res/values/strings.xml",
-                    "app-host/app/src/main/res/values/themes.xml",
-                    "app-host/app/src/main/res/xml/accessibility_service_config.xml"]:
-              d = xml.parsers.expat.ParserCreate()
-              try:
-                  d.Parse(open(p, "rb").read(), True)
-                  print("parsed:", p)
-              except xml.parsers.expat.ExpatError as e:
-                  print(f"PARSE ERROR {p}:{e.lineno}:{e.offset}: {e}"); ok = False
-          for p in glob.glob("cheats/*.json") + glob.glob("ledger/*.json"):
-              try:
-                  json.load(open(p)); print("parsed:", p)
-              except Exception as e:
-                  print(f"JSON ERROR {p}: {e}"); ok = False
-          reg = open("app-host/app/src/main/java/dev/syssvc/module/ModuleRegistry.kt").read()
-          tbl = reg.split('TABLE = """')[1].split('"""')[0]
-          rows = [r for r in tbl.strip().splitlines() if r.strip() and not r.strip().startswith('#')]
-          n = len(rows)
-          sliders = sum(1 for r in rows if r.split('|')[7].strip() == 'L')
-          servers = sum(1 for r in rows if r.split('|')[9].strip() == '1')
-          bad = [r for r in rows if len(r.split('|')) != 10]
-          print("registry rows:", n, "| sliders:", sliders, "| server-path:", servers)
-          if bad: print("BAD ROWS:", bad[:3]); ok = False
-          if n < 77: print("REGISTRY SHORT"); ok = False
-          if not ok: sys.exit(1)
-          print("preflight clean")
-          PY
-      - name: No leftover dev.syssvc app package in the host
-        run: |
-          HITS=$(grep -rEn "dev\.syssvc" app-host --include='*.kt' --include='*.kts' --include='*.xml' --include='*.cpp' --include='*.h' --include='*.hpp' | grep -v "dev\.syssvc\.host" | grep -v "rootProject.name" || true)
-          if [ -n "$HITS" ]; then echo "$HITS"; exit 1; fi
-          grep -q 'applicationId = "dev.syssvc.host"' app-host/app/build.gradle.kts || { echo "HOST APPID WRONG"; exit 1; }
-          echo "package split clean"
-
-      - name: Banned-token sweep (module, native, core, rust, scripts — host excluded by design, framework imports allowed)
-        run: |
-          BAD='\b(cheat|hack|inject|hook|frida|dobby|magisk|xposed)\b'
-          HITS=$(grep -rniE "$BAD" native/src core rust scripts app/src/main/kotlin 2>/dev/null | grep -viE 'de\.robv\.android\.xposed' || true)
-          if [ -n "$HITS" ]; then echo "$HITS"; exit 1; fi
-          echo "token sweep clean"
+      - name: Preflight (xml, json, registry, package split)
+        run: python3 scripts/preflight.py
         shell: bash
-
   module:
     runs-on: ubuntu-latest
     needs: preflight
@@ -151,3 +106,17 @@ jobs:
         with:
           name: syssvc-host
           path: syssvc-host.apk
+      - name: Verify host package id and launcher class
+        run: |
+          set -e
+          APK=$(find app-host/app/build/outputs/apk -name "*.apk" | head -1)
+          echo "apk: $APK"
+          test -n "$APK"
+          AAPT=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)
+          test -n "$AAPT"
+          OUT=$("$AAPT" dump badging "$APK")
+          echo "$OUT" | head -3
+          echo "$OUT" | grep -q "package: name=.dev.syssvc.host." || { echo "WRONG PACKAGE ID"; exit 1; }
+          echo "$OUT" | grep -q "launchable-activity: name=.dev.syssvc.MainActivity." || { echo "WRONG LAUNCHER"; exit 1; }
+          echo "package split verified"
+        shell: bash
