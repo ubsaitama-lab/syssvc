@@ -1,6 +1,7 @@
 package dev.syssvc
 
 import android.content.Context
+import android.widget.FrameLayout
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
@@ -15,13 +16,19 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 
-/** ComposeView that owns a lifecycle so Compose can run inside a Service window. */
+/** FrameLayout that carries its own lifecycle so Compose can run inside a Service window. */
 class OverlayComposeHost(ctx: Context) :
-    ComposeView(ctx), LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
+    FrameLayout(ctx), LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
 
     private val registry = LifecycleRegistry(this)
     private val saved = SavedStateRegistryController.create(this)
     private val store = ViewModelStore()
+    private val compose = ComposeView(ctx)
+
+    init {
+        compose.layoutParams = FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        addView(compose)
+    }
 
     override val lifecycle: Lifecycle get() = registry
     override val savedStateRegistry: SavedStateRegistry get() = saved.savedStateRegistry
@@ -33,13 +40,16 @@ class OverlayComposeHost(ctx: Context) :
         setViewTreeLifecycleOwner(this)
         setViewTreeSavedStateRegistryOwner(this)
         setViewTreeViewModelStoreOwner(this)
+        compose.setViewTreeLifecycleOwner(this)
+        compose.setViewTreeSavedStateRegistryOwner(this)
+        compose.setViewTreeViewModelStoreOwner(this)
         registry.currentState = Lifecycle.State.RESUMED
-        setContent(content)
+        compose.setContent(content)
     }
 
     fun destroy() {
         registry.currentState = Lifecycle.State.DESTROYED
         store.clear()
-        disposeComposition()
+        compose.disposeComposition()
     }
 }

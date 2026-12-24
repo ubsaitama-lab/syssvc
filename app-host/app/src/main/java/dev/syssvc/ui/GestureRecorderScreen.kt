@@ -53,7 +53,8 @@ fun GestureRecorderScreen(onClose: () -> Unit, onPlay: (Gesture) -> Unit) {
                                 if (idx >= 0) strokes.add(Stroke(delayMs = 0))
                             }
                             PointerEventType.Move -> e.changes.forEach { c ->
-                                val s = strokes.getOrNull(c.id.value % strokes.size.coerceAtLeast(1)) ?: return@forEach
+                                if (strokes.isEmpty()) return@forEach
+                                val s = strokes[((c.id.value.toLong() % strokes.size).toInt())]
                                 if (s.points.size < 400) s.points.add(Pt(c.position.x, c.position.y, now))
                             }
                             PointerEventType.Release -> live = strokes.toList()

@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -33,6 +34,10 @@ import dev.syssvc.module.ModuleSpec
 import dev.syssvc.module.Section
 import dev.syssvc.profile.Profile
 import dev.syssvc.ui.theme.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -93,11 +98,12 @@ fun PanelScreen(
     }
 }
 
-private fun scopeLaunch(pager: androidx.compose.foundation.pager.PagerState, i: Int) {
-    kotlinx.coroutines.MainScope().launch { pager.animateScrollToPage(i) }
+@OptIn(ExperimentalFoundationApi::class)
+private fun scopeLaunch(pager: PagerState, i: Int) {
+    uiScope.launch { pager.animateScrollToPage(i) }
 }
 
-private val kotlinx.coroutines.MainScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main)
+private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
 @Composable
 private fun Header(onGear: () -> Unit, onStreamer: () -> Unit, onHide: () -> Unit, onBall: () -> Unit) {

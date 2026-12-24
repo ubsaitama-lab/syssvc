@@ -28,6 +28,10 @@ object Prefs {
         get() = sp.getBoolean("taplayer", false)
         set(v) = sp.edit().putBoolean("taplayer", v).apply()
 
+    var autoAttach: Boolean
+        get() = sp.getBoolean("autoattach", true)
+        set(v) = sp.edit().putBoolean("autoattach", v).apply()
+
     var lastProfile: String
         get() = sp.getString("last_profile", "default")!!
         set(v) = sp.edit().putString("last_profile", v).apply()
