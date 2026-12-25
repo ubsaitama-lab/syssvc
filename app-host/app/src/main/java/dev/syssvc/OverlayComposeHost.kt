@@ -46,8 +46,9 @@ class OverlayComposeHost(ctx: Context) :
         compose.setViewTreeLifecycleOwner(this)
         compose.setViewTreeSavedStateRegistryOwner(this)
         compose.setViewTreeViewModelStoreOwner(this)
-        registry.currentState = Lifecycle.State.RESUMED
+        registry.currentState = Lifecycle.State.CREATED
         compose.setContent(content)
+        registry.currentState = Lifecycle.State.RESUMED
     }
 
     fun destroy() {

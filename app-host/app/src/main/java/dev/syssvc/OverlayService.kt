@@ -1,6 +1,7 @@
 package dev.syssvc
 
 import android.app.*
+import android.content.pm.ServiceInfo
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
@@ -41,6 +42,8 @@ class OverlayService : Service(), ModuleHost {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        runCatching { startForegroundCompat() }
+            .onFailure { android.util.Log.e("syssvc", "foreground start", it) }
         Prefs.ensure(this); ProfileStore.init(this); GestureStore.init(this)
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
@@ -52,7 +55,6 @@ class OverlayService : Service(), ModuleHost {
             e.onOpen = { what -> runCatching { if (what == "profiles") showProfiles() else showRecorder() } }
             e.onProfile = { p -> runCatching { backend.attach(p.id) } }
 
-            startForegroundCompat()
             val pkg = GameWatcher.isGameRunning(this)
             e.useProfile(ProfileStore.forPackage(pkg))
             runCatching { backend.attach(pkg) }
@@ -79,29 +81,44 @@ class OverlayService : Service(), ModuleHost {
         })
     }
 
-    private fun startForegroundCompat() {
-        val n = runCatching {
-            val nm = getSystemService(NotificationManager::class.java)
-            if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(
-                NotificationChannel(CH, getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW))
-            Notification.Builder(this, CH)
-                .setContentTitle(getString(R.string.notif_title))
-                .setSmallIcon(R.drawable.ic_ball).setOngoing(true).build()
-        }.getOrNull()
+    private var fgsDone = false
 
-        if (n != null) {
-            runCatching { startForeground(1, n) }
-                .onFailure { android.util.Log.e("syssvc", "startForeground(type) failed", it) }
+    private fun buildNotification(): Notification? = runCatching {
+        val nm = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(
+            NotificationChannel(CH, getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW))
+        Notification.Builder(this, CH)
+            .setContentTitle(getString(R.string.notif_title))
+            .setSmallIcon(R.drawable.ic_ball).setOngoing(true).build()
+    }.onFailure { android.util.Log.e("syssvc", "notification build failed", it) }.getOrNull()
+
+    /**
+     * Android 14+ wants the foreground type spelled out. If the typed call is
+     * refused we retry untyped, and if that is refused too we stop ourselves —
+     * leaving startForegroundService() without an answer is the crash.
+     */
+    private fun startForegroundCompat() {
+        if (fgsDone) return
+        val n = buildNotification()
+        if (n == null) { runCatching { stopSelf() }; return }
+        var ok = false
+        if (Build.VERSION.SDK_INT >= 34) {
+            ok = runCatching {
+                startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            }.onFailure { android.util.Log.e("syssvc", "startForeground(specialUse) refused", it) }.isSuccess
         }
-        if (n == null || runCatching { startForeground(1, n) }.isFailure) {
-            runCatching {
-                startForeground(1, Notification.Builder(this).setSmallIcon(R.drawable.ic_ball)
-                    .setContentTitle(getString(R.string.notif_title)).setOngoing(true).build())
-            }.onFailure {
-                android.util.Log.e("syssvc", "startForeground fallback failed", it)
-                toast("Foreground start refused")
-            }
+        if (!ok) {
+            ok = runCatching { startForeground(1, n) }
+                .onFailure { android.util.Log.e("syssvc", "startForeground refused", it) }.isSuccess
         }
+        fgsDone = ok
+        if (!ok) { runCatching { stopForeground(true) }; runCatching { stopSelf() } }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        runCatching { startForegroundCompat() }
+            .onFailure { android.util.Log.e("syssvc", "onStartCommand foreground", it) }
+        return START_STICKY
     }
 
     private fun accentColor(): Int = runCatching {
@@ -126,16 +143,23 @@ class OverlayService : Service(), ModuleHost {
             val d = resources.displayMetrics.density
             val host = OverlayComposeHost(this)
             host.attach {
-                dev.syssvc.ui.theme.SyssvcTheme(androidx.compose.ui.graphics.Color(accentColor())) {
-                    PanelScreen(
-                        engine = e, profile = e.profile,
-                        link = { (backend as? ModuleClient)?.isBound == true },
-                        onGear = { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                        onHide = { e.fire("TOGGLE_OVERLAY") },
-                        onStreamer = { e.fire("STREAMER") },
-                        onBall = { hidePanel(); showBall() },
-                        onDrag = { dx, dy -> movePanel(dx, dy) },
-                        onListen = { }
+                try {
+                    dev.syssvc.ui.theme.SyssvcTheme(androidx.compose.ui.graphics.Color(accentColor())) {
+                        PanelScreen(
+                            engine = e, profile = e.profile,
+                            link = { (backend as? ModuleClient)?.isBound == true },
+                            onGear = { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                            onHide = { e.fire("TOGGLE_OVERLAY") },
+                            onStreamer = { e.fire("STREAMER") },
+                            onBall = { hidePanel(); showBall() },
+                            onDrag = { dx, dy -> movePanel(dx, dy) },
+                            onListen = { }
+                        )
+                    }
+                } catch (t: Throwable) {
+                    android.util.Log.e("syssvc", "panel compose failed", t)
+                    androidx.compose.material3.Text(
+                        "Panel error", color = androidx.compose.ui.graphics.Color(0xFFF2F2F7)
                     )
                 }
             }

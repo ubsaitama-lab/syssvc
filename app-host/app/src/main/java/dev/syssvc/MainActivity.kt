@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -52,8 +53,8 @@ import dev.syssvc.profile.ProfileStore
 /**
  * Two screens, one activity.
  *
- * 1. Locked: a light settings page — big title, search pill, white cards with
- *    tinted icon tiles and chevrons. The search field doubles as the code entry.
+ * 1. Locked: a HyperOS-style settings page — 30sp title, search pill, white
+ *    cards with coloured icon tiles, right-hand values and chevrons.
  * 2. Unlocked (849206): the dark console — gear tile header, session card with
  *    the two blue buttons, then the service link card.
  *
@@ -107,6 +108,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    fun open(i: Intent) {
+        try {
+            startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (t: Throwable) {
+            Log.e("syssvc", "open failed", t)
+            statusText = "No settings page for that"
+        }
+    }
+
     fun activate() {
         try {
             if (!Settings.canDrawOverlays(this)) {
@@ -127,18 +137,20 @@ class MainActivity : AppCompatActivity() {
 
 /* ---------- light settings palette ---------- */
 
-private val LBg = Color(0xFFFAFAFA)
+private val LBg = Color(0xFFF5F5F6)
 private val LCard = Color(0xFFFFFFFF)
 private val LPill = Color(0xFFEFEFF3)
 private val LInk = Color(0xFF101014)
-private val LDim = Color(0xFF7A7A82)
-private val LChev = Color(0xFFB0B0B8)
+private val LDim = Color(0xFF8A8A93)
+private val LChev = Color(0xFFB4B4BC)
 
 private val TBlue = Color(0xFF2F6BFF)
 private val TGreen = Color(0xFF2ED573)
 private val TOrange = Color(0xFFFF9F1A)
 private val TRed = Color(0xFFFF4757)
 private val TViolet = Color(0xFF7C5CFF)
+private val TSlate = Color(0xFF8A93A3)
+private val TCyan = Color(0xFF12B5D6)
 
 /* ---------- dark console palette ---------- */
 
@@ -153,80 +165,195 @@ private val DOk = Color(0xFF3DDC84)
 private val RLg = 18.dp
 private val RSm = 10.dp
 
+private class SRow(
+    val title: String,
+    val icon: Int,
+    val tint: Color,
+    val value: String = "",
+    val badge: Int = 0,
+    val tap: () -> Unit
+)
+
 @Composable
 private fun Gate(a: MainActivity) {
     var code by remember { mutableStateOf("") }
-    val unlocked = code.trim() == "849206"
-
-    if (unlocked) Console(a) else SettingsPage(a, code) { code = it }
+    if (code.trim() == "849206") Console(a) else SettingsPage(a, code) { code = it }
 }
 
-/* ================= locked: settings page ================= */
+/* ================= locked: HyperOS settings page ================= */
+
+private fun globalOn(a: MainActivity, key: String): String = runCatching {
+    if (Settings.Global.getInt(a.contentResolver, key, 0) != 0) "On" else "Off"
+}.getOrDefault("")
+
+private fun buildCards(a: MainActivity): List<List<SRow>> {
+    val missing = (if (!runCatching { Settings.canDrawOverlays(a) }.getOrDefault(false)) 1 else 0) +
+        (if (!runCatching { KeyAccessibilityService.enabled(a) }.getOrDefault(false)) 1 else 0)
+    val pkg = Uri.parse("package:" + a.packageName)
+
+    val about = listOf(
+        SRow("About phone", R.drawable.ic_row_phone, TSlate) { a.launch(Settings.ACTION_DEVICE_INFO_SETTINGS, null) },
+        SRow("System apps updater", R.drawable.ic_row_upd, TBlue, "", missing) {
+            a.launch(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
+        },
+        SRow("Security status", R.drawable.ic_row_shield, TGreen) { a.launch(Settings.ACTION_SECURITY_SETTINGS, null) }
+    )
+
+    val net = listOf(
+        SRow("Wi-Fi", R.drawable.ic_row_wifi, TBlue, globalOn(a, Settings.Global.WIFI_ON)) {
+            a.launch(Settings.ACTION_WIFI_SETTINGS, null)
+        },
+        SRow("Bluetooth", R.drawable.ic_row_bt, TBlue, globalOn(a, Settings.Global.BLUETOOTH_ON)) {
+            a.launch(Settings.ACTION_BLUETOOTH_SETTINGS, null)
+        },
+        SRow("Mobile networks", R.drawable.ic_row_bars, TGreen) {
+            a.launch(Settings.ACTION_DATA_ROAMING_SETTINGS, null)
+        },
+        SRow("Interconnectivity", R.drawable.ic_row_nodes, TCyan) {
+            a.launch(Settings.ACTION_WIRELESS_SETTINGS, null)
+        },
+        SRow("Portable hotspot", R.drawable.ic_row_hotspot, TBlue) {
+            a.launch(Settings.ACTION_WIRELESS_SETTINGS, null)
+        },
+        SRow("VPN", R.drawable.ic_row_globe, TBlue) { a.launch(Settings.ACTION_VPN_SETTINGS, null) },
+        SRow("More connectivity options", R.drawable.ic_row_link, TSlate) {
+            a.launch(Settings.ACTION_WIRELESS_SETTINGS, null)
+        }
+    )
+
+    val look = listOf(
+        SRow("Lock screen", R.drawable.ic_row_lock, TGreen) { a.launch(Settings.ACTION_SECURITY_SETTINGS, null) },
+        SRow("Notifications & status bar", R.drawable.ic_row_bell, TRed) {
+            a.open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, a.packageName))
+        },
+        SRow("Home screen", R.drawable.ic_row_home, TBlue) { a.launch(Settings.ACTION_HOME_SETTINGS, null) },
+        SRow("Display & brightness", R.drawable.ic_row_sun, TOrange) { a.launch(Settings.ACTION_DISPLAY_SETTINGS, null) },
+        SRow("Sound & vibration", R.drawable.ic_row_volume, TRed) { a.launch(Settings.ACTION_SOUND_SETTINGS, null) },
+        SRow("Personalization", R.drawable.ic_row_brush, TViolet) { a.launch(Settings.ACTION_DISPLAY_SETTINGS, null) }
+    )
+
+    val system = listOf(
+        SRow("Fingerprints, face data, and screen lock", R.drawable.ic_row_finger, TGreen) {
+            a.launch(Settings.ACTION_SECURITY_SETTINGS, null)
+        },
+        SRow("Safety & emergency", R.drawable.ic_row_safety, TRed) {
+            a.launch(Settings.ACTION_EMERGENCY_SETTINGS, null)
+        },
+        SRow("Privacy protection", R.drawable.ic_row_guard, TBlue) { a.launch(Settings.ACTION_PRIVACY_SETTINGS, null) },
+        SRow("Apps", R.drawable.ic_row_apps, TBlue) { a.launch(Settings.ACTION_APPLICATION_SETTINGS, null) },
+        SRow("Battery", R.drawable.ic_row_battery, TGreen) { a.launch(Settings.ACTION_BATTERY_SAVER_SETTINGS, null) }
+    )
+
+    val digital = listOf(
+        SRow("Digital Wellbeing & parental controls", R.drawable.ic_row_wellbeing, TOrange) {
+            a.launch(Settings.ACTION_SETTINGS, null)
+        },
+        SRow("Xiaomi Account", R.drawable.ic_row_account, TOrange) { a.launch(Settings.ACTION_SYNC_SETTINGS, null) },
+        SRow("Accessibility", R.drawable.ic_row_person, TBlue) { a.launch(Settings.ACTION_ACCESSIBILITY_SETTINGS, null) },
+        SRow("Google services", R.drawable.ic_row_g, TBlue) {
+            a.launch(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:com.google.android.gms"))
+        },
+        SRow("Additional settings", R.drawable.ic_row_dots, TSlate) { a.launch(Settings.ACTION_SETTINGS, null) }
+    )
+
+    val privacy = listOf(
+        SRow("Privacy", R.drawable.ic_row_eye, TGreen) { a.launch(Settings.ACTION_PRIVACY_SETTINGS, null) },
+        SRow("Location", R.drawable.ic_row_pin, TBlue) { a.launch(Settings.ACTION_LOCATION_SOURCE_SETTINGS, null) },
+        SRow("Feedback", R.drawable.ic_row_chat, TBlue) { a.launch(Settings.ACTION_SETTINGS, null) }
+    )
+
+    val panel = listOf(
+        SRow("Floating panel", R.drawable.ic_row_sun, TBlue) { a.activate() },
+        SRow("Display over other apps", R.drawable.ic_row_globe, TBlue) {
+            a.launch(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg)
+        },
+        SRow("Key and gesture bridge", R.drawable.ic_row_volume, TViolet) {
+            a.launch(Settings.ACTION_ACCESSIBILITY_SETTINGS, null)
+        },
+        SRow("Panel status", R.drawable.ic_row_phone, TSlate, if (a.statusText.isBlank()) "Idle" else "Refresh") {
+            a.statusText = PermBroker.summary(a)
+        }
+    )
+
+    return listOf(about, net, look, system, digital, privacy, panel)
+}
 
 @Composable
 private fun SettingsPage(a: MainActivity, code: String, onChange: (String) -> Unit) {
-    Column(
-        Modifier.fillMaxSize().background(LBg).verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp)
-    ) {
+    val cards = remember(a.statusText) { buildCards(a) }
+    Column(Modifier.fillMaxSize().background(LBg).verticalScroll(rememberScrollState())) {
+        Spacer(Modifier.height(28.dp))
+        Text(
+            "Settings", color = LInk, fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 20.dp)
+        )
         Spacer(Modifier.height(14.dp))
-        Text("Settings", color = LInk, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(16.dp))
         SearchPill(code, onChange)
-        Spacer(Modifier.height(16.dp))
-
-        Group {
-            Item(R.drawable.ic_row_phone, TBlue, "System status", a.statusText.replace(" · ", "  ").take(44)) {
-                a.statusText = PermBroker.summary(a)
-            }
-            Item(R.drawable.ic_row_shield, TGreen, "About device", "Build, permissions and storage") {
-                a.launch(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.packageName))
-            }
-            Item(R.drawable.ic_row_lock, TOrange, "Security status", "Key and gesture bridge") {
-                a.launch(Settings.ACTION_ACCESSIBILITY_SETTINGS, null)
-            }
+        Spacer(Modifier.height(14.dp))
+        cards.forEach { rows ->
+            SettingsCard(rows)
+            Spacer(Modifier.height(12.dp))
         }
-        Spacer(Modifier.height(12.dp))
-
-        Group {
-            Item(R.drawable.ic_row_globe, TBlue, "Display over other apps", "Draw the panel above the game") {
-                a.launch(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + a.packageName))
-            }
-            Item(R.drawable.ic_row_volume, TViolet, "Key and gesture bridge", "Volume keys and recorded touches") {
-                a.launch(Settings.ACTION_ACCESSIBILITY_SETTINGS, null)
-            }
-            Item(R.drawable.ic_row_battery, TGreen, "Battery", "Keep the panel alive in the background") {
-                a.launch(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, null)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-
-        Group {
-            Item(R.drawable.ic_row_sun, TBlue, "Floating panel", "Open the panel over the game") { a.activate() }
-            Item(R.drawable.ic_row_bell, TRed, "Notifications", "Panel status in the shade") {
-                a.launch(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.packageName))
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
         Text(
             "Type 849206 in the search field to open the panel.",
-            color = LDim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp)
+            color = LDim, fontSize = 12.sp, modifier = Modifier.padding(start = 20.dp, bottom = 26.dp)
         )
-        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun SettingsCard(rows: List<SRow>) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+            .background(LCard, RoundedCornerShape(20.dp))
+            .padding(vertical = 4.dp)
+    ) {
+        rows.forEach { r -> SettingsRow(r) }
+    }
+}
+
+@Composable
+private fun SettingsRow(r: SRow) {
+    Row(
+        Modifier.fillMaxWidth().clickable { r.tap() }.padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(36.dp).background(r.tint, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+            Image(painter = painterResource(r.icon), contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(
+            r.title, color = LInk, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (r.value.isNotEmpty()) {
+            Spacer(Modifier.width(8.dp))
+            Text(r.value, color = LDim, fontSize = 13.sp, maxLines = 1)
+        }
+        if (r.badge > 0) {
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.size(18.dp).background(TRed, CircleShape), contentAlignment = Alignment.Center) {
+                Text(r.badge.toString(), color = Color(0xFFFFFFFF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.width(6.dp))
+        Image(
+            painter = painterResource(R.drawable.ic_chev_fwd), contentDescription = null,
+            modifier = Modifier.size(14.dp), colorFilter = ColorFilter.tint(LChev)
+        )
     }
 }
 
 @Composable
 private fun SearchPill(value: String, onChange: (String) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(46.dp).background(LPill, RoundedCornerShape(23.dp))
-            .padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(48.dp)
+            .background(LPill, RoundedCornerShape(24.dp)).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Image(
-            painter = painterResource(R.drawable.ic_row_globe), contentDescription = null,
-            modifier = Modifier.size(15.dp), colorFilter = ColorFilter.tint(LDim)
+            painter = painterResource(R.drawable.ic_search), contentDescription = null,
+            modifier = Modifier.size(16.dp), colorFilter = ColorFilter.tint(LDim)
         )
         Spacer(Modifier.width(10.dp))
         BasicTextField(
@@ -244,44 +371,9 @@ private fun SearchPill(value: String, onChange: (String) -> Unit) {
                 }
             }
         )
-        if (value.isNotEmpty()) Text("\u2715", color = LDim, fontSize = 14.sp,
-            modifier = Modifier.clickable { onChange("") })
-    }
-}
-
-@Composable
-private fun Group(content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(LCard, RoundedCornerShape(RLg)).padding(vertical = 4.dp)) {
-        content()
-    }
-}
-
-@Composable
-private fun Item(icon: Int, tint: Color, title: String, sub: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier.size(36.dp).background(tint, RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Image(painter = painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp))
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, color = LInk, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (sub.isNotEmpty()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    sub, color = LDim, fontSize = 12.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        Image(
-            painter = painterResource(R.drawable.ic_chev_fwd), contentDescription = null,
-            modifier = Modifier.size(14.dp), colorFilter = ColorFilter.tint(LChev)
+        if (value.isNotEmpty()) Text(
+            "\u2715", color = LDim, fontSize = 14.sp,
+            modifier = Modifier.clickable { onChange("") }
         )
     }
 }

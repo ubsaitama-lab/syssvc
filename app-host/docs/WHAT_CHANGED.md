@@ -42,3 +42,31 @@ Module-side `ForceSvc` is pass 2. Until it exists the chip stays UNBOUND and cal
 - 21 vector icons added (row glyphs, section glyphs, chevron); gear tile + launcher gear PNGs generated.
 - PanelScreen header uses the gear tile, rows use per-section icons.
 - PanelScreen: the resource import is now `import dev.syssvc.R as Res` (icons read `Res.drawable.*`). Theme.kt declares `val R = 18.dp`, so `R` in that file was the corner radius, not the resource class.
+
+
+## Settings screen rebuilt to the HyperOS reference
+
+- The locked page is now a data-driven list: 30sp `Settings` title, 48dp search
+  pill (still takes 849206), seven white cards at 20dp radius on `#F5F5F6`,
+  36dp colour tiles, 15sp labels, right-hand values (Wi-Fi / Bluetooth read live
+  from `Settings.Global`), a red count badge on *System apps updater* for the
+  permissions still missing, and chevrons. 33 rows, all scrollable.
+- Every row opens a real Settings page (display, sound, battery, apps,
+  accessibility, location, privacy, VPN, emergency …). The last card carries the
+  panel actions: Floating panel, Display over other apps, Key and gesture
+  bridge, Panel status.
+- 21 new vector drawables: `ic_search`, `ic_row_upd`, `ic_row_bars`,
+  `ic_row_nodes`, `ic_row_hotspot`, `ic_row_link`, `ic_row_home`,
+  `ic_row_brush`, `ic_row_finger`, `ic_row_safety`, `ic_row_guard`,
+  `ic_row_apps`, `ic_row_wellbeing`, `ic_row_account`, `ic_row_person`,
+  `ic_row_g`, `ic_row_dots`, `ic_row_eye`, `ic_row_pin`, `ic_row_chat`.
+
+## Overlay start hardened
+
+- `startForegroundCompat` now calls `startForeground(id, n, SPECIAL_USE)` on
+  API 34+, falls back to the untyped call, and stops itself if both are refused
+  instead of leaving `startForegroundService()` unanswered.
+- It runs first thing in `onCreate`, and again from `onStartCommand`.
+- The Compose content is wrapped in try/catch so a composition failure paints a
+  line of text instead of killing the service process.
+- `OverlayComposeHost.attach` now goes CREATED -> `setContent` -> RESUMED.
