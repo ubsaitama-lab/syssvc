@@ -36,3 +36,8 @@ Module-side `ForceSvc` is pass 2. Until it exists the chip stays UNBOUND and cal
 - `OverlayService`: `accentColor()` falls back to the default violet when a profile accent string is malformed (that `Color.parseColor` threw straight into the show path). `showPanel()` is one try/catch that reports the failing message in a toast instead of killing the process, and `startForeground` has a no-channel fallback plus a refusal toast.
 - `MainActivity` rebuilt in Compose as the settings page: header tile + gear, hairline, `Settings` title, search pill (numeric keyboard, gate 849206), status chips, SESSION card with the two filled buttons, KEY AND GESTURE BRIDGE card with a live LIVE/OFF pill, then icon-tile rows with chevrons. No matrix rain, so text no longer sits on top of glyphs.
 - `statusText` prints `Overlay failed: …` when the service will not start, so the panel button reports instead of silently dying.
+
+## identical UI pass
+- Settings page + dark console restyled to the reference: #FAFAFA ground, white 18dp cards, 36dp tinted tiles, #16357A buttons, #7C5CFF accent.
+- 21 vector icons added (row glyphs, section glyphs, chevron); gear tile + launcher gear PNGs generated.
+- PanelScreen header uses the gear tile, rows use per-section icons.

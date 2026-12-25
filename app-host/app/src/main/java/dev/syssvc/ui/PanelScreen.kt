@@ -1,6 +1,7 @@
 package dev.syssvc.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -22,13 +23,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.syssvc.KeymapEngine
+import dev.syssvc.R
 import dev.syssvc.module.ModuleRegistry
 import dev.syssvc.module.ModuleSpec
 import dev.syssvc.module.Section
@@ -48,8 +50,8 @@ private fun jumpTo(pager: PagerState, i: Int) {
 }
 
 /**
- * Card-stack panel: header with settings button, bordered session card, service
- * card with a live link line, then the search, the section rail and the rows.
+ * Reference panel: gear tile header, session card with the two blue buttons,
+ * service link card with the live chip, then search, section rail and rows.
  * Every registry control and the keymap page stay wired.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -82,13 +84,13 @@ fun PanelScreen(
     Column(
         Modifier.fillMaxSize()
             .background(Bg, RoundedCornerShape(R))
-            .border(1.dp, Accent.copy(alpha = .30f), RoundedCornerShape(R))
+            .border(1.dp, CardLine, RoundedCornerShape(R))
             .pointerInput(Unit) { detectDragGestures { _, d -> onDrag(d.x, d.y) } }
     ) {
         Header(onGear)
         Rule()
         Text(
-            "Panel", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            "System panel", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 2.dp)
         )
         ProfileBar(profile, engine)
@@ -118,8 +120,7 @@ fun PanelScreen(
                         )
                     } else {
                         Column(
-                            Modifier.fillMaxWidth()
-                                .border(1.dp, Line, RoundedCornerShape(RSm))
+                            Modifier.fillMaxWidth().background(Card, RoundedCornerShape(RSm))
                         ) {
                             rows.forEach { spec ->
                                 ModuleRow(spec, engine) { tick++ }
@@ -138,27 +139,28 @@ fun PanelScreen(
 @Composable
 private fun Header(onGear: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp, top = 12.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier.size(28.dp).background(Accent.copy(alpha = .18f), RoundedCornerShape(9.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("\u25C8", color = Accent, fontSize = 13.sp)
-        }
-        Spacer(Modifier.width(9.dp))
+        Image(
+            painter = painterResource(R.drawable.ic_tile_gear), contentDescription = null,
+            modifier = Modifier.size(34.dp)
+        )
+        Spacer(Modifier.width(10.dp))
         Text(
-            "System panel", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            "SYSTEM PANEL", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            letterSpacing = 1.2.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         Box(
-            Modifier.size(30.dp).background(Accent, RoundedCornerShape(10.dp))
+            Modifier.size(32.dp).background(BlueBtn, RoundedCornerShape(10.dp))
                 .pointerInput(Unit) { detectTapGestures { onGear() } },
             contentAlignment = Alignment.Center
         ) {
-            Text("\u2699", color = OnAccent, fontSize = 13.sp)
+            Image(
+                painter = painterResource(R.drawable.ic_launcher_gear), contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }
@@ -172,28 +174,28 @@ private fun Rule() {
 private fun CardBox(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp)
-            .border(1.dp, Accent.copy(alpha = .26f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .background(Card, RoundedCornerShape(14.dp))
+            .border(1.dp, CardLine, RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         content = content
     )
 }
 
 @Composable
 private fun CardTitle(t: String) {
-    Text(t.uppercase(), color = Accent.copy(alpha = .9f), fontSize = 9.sp, fontWeight = FontWeight.Medium)
+    Text(t.uppercase(), color = Dim, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
 }
 
 @Composable
 private fun WideButton(t: String, tap: () -> Unit) {
     Box(
         Modifier.fillMaxWidth().padding(top = 8.dp)
-            .background(Accent.copy(alpha = .17f), RoundedCornerShape(9.dp))
-            .border(1.dp, Accent.copy(alpha = .45f), RoundedCornerShape(9.dp))
+            .background(BlueBtn, RoundedCornerShape(RSm))
             .pointerInput(t) { detectTapGestures { tap() } }
-            .padding(vertical = 9.dp),
+            .padding(vertical = 11.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(t.uppercase(), color = Ink, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
+        Text(t.uppercase(), color = Ink, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
     }
 }
 
@@ -220,7 +222,7 @@ private fun LinkCard(bound: Boolean, onBall: () -> Unit, onHide: () -> Unit) {
                     .padding(horizontal = 9.dp, vertical = 5.dp)
             ) {
                 Text(
-                    if (bound) "BOUND" else "UNBOUND", fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold,
+                    if (bound) "BOUND" else "UNBOUND", fontSize = 8.5.sp, fontWeight = FontWeight.Bold,
                     color = if (bound) Ok else Warn
                 )
             }
@@ -249,11 +251,14 @@ private fun SearchPill(v: String, set: (String) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
             .background(CardHi, RoundedCornerShape(20.dp))
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("\u2315", color = Dim, fontSize = 12.sp)
-        Spacer(Modifier.width(6.dp))
+        Image(
+            painter = painterResource(R.drawable.ic_row_globe), contentDescription = null,
+            modifier = Modifier.size(12.dp)
+        )
+        Spacer(Modifier.width(7.dp))
         BasicTextField(
             value = v, onValueChange = set, singleLine = true,
             textStyle = TextStyle(color = Ink, fontSize = 11.sp),
@@ -287,8 +292,8 @@ private fun SectionChips(sections: List<Section>, pager: PagerState) {
 @Composable
 private fun GroupLabel(title: String, count: Int) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp, bottom = 6.dp)) {
-        Text(title.uppercase(), color = Accent.copy(alpha = .85f), fontSize = 8.5.sp,
-            fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Text(title.uppercase(), color = Accent.copy(alpha = .9f), fontSize = 8.5.sp,
+            fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         Text(count.toString().padStart(2, '0'), color = Dim, fontSize = 8.5.sp)
     }
 }
@@ -298,13 +303,29 @@ private fun Divider() {
     Box(Modifier.fillMaxWidth().padding(start = 44.dp).height(1.dp).background(Line))
 }
 
+private fun sectionIcon(s: Section): Int = when (s) {
+    Section.AIM -> R.drawable.ic_sec_aim
+    Section.ESP -> R.drawable.ic_sec_esp
+    Section.FIGHT -> R.drawable.ic_sec_fight
+    Section.MOVE -> R.drawable.ic_sec_move
+    Section.WEAPON -> R.drawable.ic_sec_weapon
+    Section.BAN -> R.drawable.ic_sec_ban
+    Section.LOOT -> R.drawable.ic_sec_loot
+    Section.NET -> R.drawable.ic_sec_net
+    Section.VEHICLE -> R.drawable.ic_sec_vehicle
+    else -> R.drawable.ic_sec_misc
+}
+
 @Composable
-private fun IconTile(label: String) {
+private fun IconTile(sec: Section) {
     Box(
-        Modifier.size(26.dp).background(Accent.copy(alpha = .16f), RoundedCornerShape(8.dp)),
+        Modifier.size(28.dp).background(CardHi, RoundedCornerShape(8.dp)),
         contentAlignment = Alignment.Center
     ) {
-        Text(label.take(1).uppercase(), color = Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Image(
+            painter = painterResource(sectionIcon(sec)), contentDescription = null,
+            modifier = Modifier.size(15.dp)
+        )
     }
 }
 
@@ -314,7 +335,7 @@ private fun ModuleRow(spec: ModuleSpec, engine: KeymapEngine, onChange: () -> Un
         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconTile(spec.label)
+        IconTile(spec.section)
         Spacer(Modifier.width(9.dp))
         Text(
             spec.label, color = Ink, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -344,7 +365,7 @@ private fun SwitchDot(on: Boolean, tap: () -> Unit) {
     ) {
         Box(
             Modifier.padding(2.dp).size(14.dp)
-                .background(if (on) Color(0xFF120E1C) else Dim, CircleShape)
+                .background(if (on) Color(0xFFFFFFFF) else Dim, CircleShape)
         )
     }
 }

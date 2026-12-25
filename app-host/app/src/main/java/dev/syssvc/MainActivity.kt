@@ -6,10 +6,10 @@ import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,13 +34,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.syssvc.gesture.GestureStore
@@ -49,11 +52,10 @@ import dev.syssvc.profile.ProfileStore
 /**
  * Two screens, one activity.
  *
- * 1. Locked: a HyperOS settings page — title, search pill, grouped white cards
- *    with tinted icon tiles and chevrons. The search field doubles as the code
- *    entry, so the app looks like the real thing until the code is typed.
- * 2. Unlocked (849206): the dark card console — session block and bridge, drawn
- *    to the same geometry as the reference panel.
+ * 1. Locked: a light settings page — big title, search pill, white cards with
+ *    tinted icon tiles and chevrons. The search field doubles as the code entry.
+ * 2. Unlocked (849206): the dark console — gear tile header, session card with
+ *    the two blue buttons, then the service link card.
  *
  * Nothing here may throw: every action ends in the status line instead.
  */
@@ -125,19 +127,28 @@ class MainActivity : AppCompatActivity() {
 
 /* ---------- light settings palette ---------- */
 
-private val LBg = Color(0xFFF3F3F6)
+private val LBg = Color(0xFFFAFAFA)
 private val LCard = Color(0xFFFFFFFF)
-private val LInk = Color(0xFF111114)
-private val LDim = Color(0xFF8B8B93)
+private val LPill = Color(0xFFEFEFF3)
+private val LInk = Color(0xFF101014)
+private val LDim = Color(0xFF7A7A82)
+private val LChev = Color(0xFFB0B0B8)
+
+private val TBlue = Color(0xFF2F6BFF)
+private val TGreen = Color(0xFF2ED573)
+private val TOrange = Color(0xFFFF9F1A)
+private val TRed = Color(0xFFFF4757)
+private val TViolet = Color(0xFF7C5CFF)
 
 /* ---------- dark console palette ---------- */
 
-private val DBg = Color(0xFF060606)
-private val DLine = Color(0xFF1C3149)
-private val DBlue = Color(0xFF1D4E8F)
-private val DBlueGhost = Color(0xFF14263C)
-private val DInk = Color(0xFFF0F4FA)
-private val DDim = Color(0xFFA6B8CC)
+private val DBg = Color(0xFF0B0B0F)
+private val DCard = Color(0xFF12121A)
+private val DLine = Color(0xFF1E2A40)
+private val DBlue = Color(0xFF16357A)
+private val DInk = Color(0xFFF2F2F7)
+private val DDim = Color(0xFF8E8E99)
+private val DOk = Color(0xFF3DDC84)
 
 private val RLg = 18.dp
 private val RSm = 10.dp
@@ -156,59 +167,67 @@ private fun Gate(a: MainActivity) {
 private fun SettingsPage(a: MainActivity, code: String, onChange: (String) -> Unit) {
     Column(
         Modifier.fillMaxSize().background(LBg).verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 16.dp)
+            .padding(horizontal = 18.dp)
     ) {
-        Text("\u2190", color = LInk, fontSize = 22.sp,
-            modifier = Modifier.clickable { a.finish() }.padding(4.dp))
-        Spacer(Modifier.height(10.dp))
-        Text("Settings", color = LInk, fontSize = 32.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(18.dp))
-        SearchPill(code, onChange)
-        Spacer(Modifier.height(18.dp))
-
-        Group {
-            Row(LInk, "\u2699", LInk) {
-                Item("\u25A3", Color(0xFF5B8DEF), "System status", a.statusText.replace(" · ", "  ").take(46)) {
-                    a.statusText = PermBroker.summary(a)
-                }
-                Item("\u24D8", Color(0xFF3ECF8E), "About device", "Build, permissions and storage") {
-                    a.launch(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.packageName))
-                }
-                Item("\u2713", Color(0xFFE9A13B), "Security status", "Key and gesture bridge") {
-                    a.launch(Settings.ACTION_ACCESSIBILITY_SETTINGS, null)
-                }
-            }
-        }
         Spacer(Modifier.height(14.dp))
+        Text("Settings", color = LInk, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(16.dp))
+        SearchPill(code, onChange)
+        Spacer(Modifier.height(16.dp))
 
         Group {
-            Row(LInk, "\u2699", LInk) {
-                Item("\u25CE", Color(0xFF4C6FFF), "Display over other apps", "Draw the panel above the game") {
-                    a.launch(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + a.packageName))
-                }
-                Item("\u2318", Color(0xFF9B7BFF), "Key and gesture bridge", "Volume keys and recorded touches") {
-                    a.launch(Settings.ACTION_ACCESSIBILITY_SETTINGS, null)
-                }
-                Item("\u26A1", Color(0xFF3ECF8E), "Battery", "Keep the panel alive in the background") {
-                    a.launch(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, null)
-                }
+            Item(R.drawable.ic_row_phone, TBlue, "System status", a.statusText.replace(" · ", "  ").take(44)) {
+                a.statusText = PermBroker.summary(a)
+            }
+            Item(R.drawable.ic_row_shield, TGreen, "About device", "Build, permissions and storage") {
+                a.launch(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.packageName))
+            }
+            Item(R.drawable.ic_row_lock, TOrange, "Security status", "Key and gesture bridge") {
+                a.launch(Settings.ACTION_ACCESSIBILITY_SETTINGS, null)
             }
         }
-        Spacer(Modifier.height(18.dp))
-        Text("Type 849206 in the search field to open the panel.",
-            color = LDim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp))
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(12.dp))
+
+        Group {
+            Item(R.drawable.ic_row_globe, TBlue, "Display over other apps", "Draw the panel above the game") {
+                a.launch(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + a.packageName))
+            }
+            Item(R.drawable.ic_row_volume, TViolet, "Key and gesture bridge", "Volume keys and recorded touches") {
+                a.launch(Settings.ACTION_ACCESSIBILITY_SETTINGS, null)
+            }
+            Item(R.drawable.ic_row_battery, TGreen, "Battery", "Keep the panel alive in the background") {
+                a.launch(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, null)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        Group {
+            Item(R.drawable.ic_row_sun, TBlue, "Floating panel", "Open the panel over the game") { a.activate() }
+            Item(R.drawable.ic_row_bell, TRed, "Notifications", "Panel status in the shade") {
+                a.launch(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.packageName))
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "Type 849206 in the search field to open the panel.",
+            color = LDim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp)
+        )
+        Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
 private fun SearchPill(value: String, onChange: (String) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(46.dp).background(LCard, RoundedCornerShape(23.dp))
+        Modifier.fillMaxWidth().height(46.dp).background(LPill, RoundedCornerShape(23.dp))
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("\u2315", color = LDim, fontSize = 16.sp)
+        Image(
+            painter = painterResource(R.drawable.ic_row_globe), contentDescription = null,
+            modifier = Modifier.size(15.dp), colorFilter = ColorFilter.tint(LDim)
+        )
         Spacer(Modifier.width(10.dp))
         BasicTextField(
             value = value,
@@ -216,7 +235,7 @@ private fun SearchPill(value: String, onChange: (String) -> Unit) {
             modifier = Modifier.weight(1f),
             singleLine = true,
             textStyle = TextStyle(color = LInk, fontSize = 15.sp),
-            cursorBrush = SolidColor(Color(0xFF4C6FFF)),
+            cursorBrush = SolidColor(TBlue),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
             decorationBox = { inner ->
                 Box {
@@ -232,30 +251,38 @@ private fun SearchPill(value: String, onChange: (String) -> Unit) {
 
 @Composable
 private fun Group(content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(LCard, RoundedCornerShape(RLg)).padding(vertical = 6.dp)) {
+    Column(Modifier.fillMaxWidth().background(LCard, RoundedCornerShape(RLg)).padding(vertical = 4.dp)) {
         content()
     }
 }
 
 @Composable
-private fun Item(glyph: String, tint: Color, title: String, sub: String, onClick: () -> Unit) {
+private fun Item(icon: Int, tint: Color, title: String, sub: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 14.dp, vertical = 11.dp),
+        Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(34.dp).background(tint, RoundedCornerShape(9.dp)),
+            Modifier.size(36.dp).background(tint, RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center
-        ) { Text(glyph, color = Color.White, fontSize = 15.sp) }
-        Spacer(Modifier.width(13.dp))
+        ) {
+            Image(painter = painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = LInk, fontSize = 15.sp)
+            Text(title, color = LInk, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (sub.isNotEmpty()) {
                 Spacer(Modifier.height(2.dp))
-                Text(sub, color = LDim, fontSize = 11.sp)
+                Text(
+                    sub, color = LDim, fontSize = 12.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
             }
         }
-        Text("\u203A", color = LDim, fontSize = 20.sp)
+        Image(
+            painter = painterResource(R.drawable.ic_chev_fwd), contentDescription = null,
+            modifier = Modifier.size(14.dp), colorFilter = ColorFilter.tint(LChev)
+        )
     }
 }
 
@@ -267,64 +294,70 @@ private fun Console(a: MainActivity) {
 
     Column(
         Modifier.fillMaxSize().background(DBg).verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 20.dp)
+            .padding(horizontal = 20.dp, vertical = 18.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(46.dp).background(DBlueGhost, RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center
-            ) { Text("\u2699", color = DInk, fontSize = 20.sp) }
+            Image(
+                painter = painterResource(R.drawable.ic_tile_gear), contentDescription = null,
+                modifier = Modifier.size(44.dp)
+            )
             Spacer(Modifier.width(12.dp))
-            Text("SYSTEM", color = DInk, fontSize = 17.sp, fontWeight = FontWeight.Bold,
-                letterSpacing = 1.5.sp, modifier = Modifier.weight(1f))
+            Text("SYSTEM PANEL", color = DInk, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                letterSpacing = 1.4.sp, modifier = Modifier.weight(1f))
             Box(
-                Modifier.size(44.dp).background(DBlue, RoundedCornerShape(12.dp))
+                Modifier.size(40.dp).background(DBlue, RoundedCornerShape(12.dp))
                     .clickable { a.launch(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.packageName)) },
                 contentAlignment = Alignment.Center
-            ) { Text("\u2699", color = DInk, fontSize = 18.sp) }
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.ic_launcher_gear), contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(DLine))
-        Spacer(Modifier.height(20.dp))
-        Text("SYSTEM PANEL", color = DInk, fontSize = 23.sp, fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp)
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(18.dp))
+        Text("System panel", color = DInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(18.dp))
 
         DarkCard {
-            Text("SESSION", color = DDim, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            Text("SESSION", color = DDim, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                 letterSpacing = 1.2.sp)
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             FillButton("OPEN FLOATING PANEL") { a.activate() }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             FillButton("DISPLAY OVER OTHER APPS") {
                 a.launch(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + a.packageName))
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         DarkCard {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("KEY AND GESTURE BRIDGE", color = DInk, fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, modifier = Modifier.weight(1f))
+                Text("SERVICE LINK", color = DInk, fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, modifier = Modifier.weight(1f))
                 Box(
-                    Modifier.background(DBlue, RoundedCornerShape(RSm))
+                    Modifier.background(if (bridge) DOk.copy(alpha = .18f) else DDim.copy(alpha = .16f), RoundedCornerShape(RSm))
                         .clickable { a.launch(Settings.ACTION_ACCESSIBILITY_SETTINGS, null) }
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                ) { Text(if (bridge) "ENABLED" else "ENABLE", color = DInk, fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold) }
-            }
-            Spacer(Modifier.height(16.dp))
-            Text(a.statusText.ifBlank { "Waiting for state." }, color = DDim, fontSize = 12.sp)
-        }
-        Spacer(Modifier.height(16.dp))
-
-        DarkCard {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("SHORTCUTS", color = DInk, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp, modifier = Modifier.weight(1f))
-                Text("\u203A", color = DDim, fontSize = 20.sp)
+                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                ) {
+                    Text(if (bridge) "ENABLED" else "ENABLE", color = if (bridge) DOk else DDim,
+                        fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
             }
             Spacer(Modifier.height(12.dp))
+            Text(a.statusText.ifBlank { "Waiting for state." }, color = DDim, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(14.dp))
+
+        DarkCard {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("SHORTCUTS", color = DInk, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp, modifier = Modifier.weight(1f))
+                Text("\u203A", color = DDim, fontSize = 20.sp)
+            }
+            Spacer(Modifier.height(10.dp))
             a.let {
                 Link("Battery", "Keep the panel alive in the background") {
                     it.launch(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, null)
@@ -334,14 +367,14 @@ private fun Console(a: MainActivity) {
                 }
             }
         }
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(26.dp))
     }
 }
 
 @Composable
 private fun DarkCard(content: @Composable () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().background(Color.Transparent, RoundedCornerShape(RLg))
+        Modifier.fillMaxWidth().background(DCard, RoundedCornerShape(RLg))
             .border(1.dp, DLine, RoundedCornerShape(RLg)).padding(16.dp)
     ) { content() }
 }
@@ -349,7 +382,7 @@ private fun DarkCard(content: @Composable () -> Unit) {
 @Composable
 private fun FillButton(label: String, onClick: () -> Unit) {
     Box(
-        Modifier.fillMaxWidth().height(48.dp).background(DBlue, RoundedCornerShape(RSm))
+        Modifier.fillMaxWidth().height(46.dp).background(DBlue, RoundedCornerShape(RSm))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) { Text(label, color = DInk, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp) }
@@ -366,11 +399,3 @@ private fun Link(title: String, sub: String, onClick: () -> Unit) {
         Text("\u203A", color = DDim, fontSize = 18.sp)
     }
 }
-
-@Composable
-private fun Row(tint: Color, glyph: String, ink: Color, content: @Composable () -> Unit) {
-    content()
-}
-
-@Composable
-private fun Arrangement_() = Unit
