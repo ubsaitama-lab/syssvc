@@ -143,26 +143,29 @@ class OverlayService : Service(), ModuleHost {
             val d = resources.displayMetrics.density
             val host = OverlayComposeHost(this)
             host.attach {
-                try {
-                    dev.syssvc.ui.theme.SyssvcTheme(androidx.compose.ui.graphics.Color(accentColor())) {
-                        PanelScreen(
-                            engine = e, profile = e.profile,
-                            link = { (backend as? ModuleClient)?.isBound == true },
-                            onGear = { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                            onHide = { e.fire("TOGGLE_OVERLAY") },
-                            onStreamer = { e.fire("STREAMER") },
-                            onBall = { hidePanel(); showBall() },
-                            onDrag = { dx, dy -> movePanel(dx, dy) },
-                            onListen = { }
+               try {
+                    dev.syssvc.ui.theme.SyssvcTheme(
+                        androidx.compose.ui.graphics.Color(accentColor())
+                  ) {
+                      PanelScreen(
+                          engine = e,
+                          profile = e.profile,
+                          link = { (backend as? ModuleClient)?.isBound == true },
+                          onGear = {
+                              startActivity(
+                                  Intent(this, MainActivity::class.java)
+                                      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                              )
+                          },
+                          onHide = { e.fire("TOGGLE_OVERLAY") },
+                          onStreamer = { e.fire("STREAMER") },
+                          onBall = { hidePanel(); showBall() },
+                          onDrag = { dx, dy -> movePanel(dx, dy) },
+                          onListen = { }
                         )
-                    }
-                } catch (t: Throwable) {
-                    android.util.Log.e("syssvc", "panel compose failed", t)
-                    androidx.compose.material3.Text(
-                        "Panel error", color = androidx.compose.ui.graphics.Color(0xFFF2F2F7)
-                    )
-                }
-            }
+                     }
+                }      
+             }
             val p = lp((336 * d).toInt(), (448 * d).toInt(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
             p.x = 24; p.y = 160
