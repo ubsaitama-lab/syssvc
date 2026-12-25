@@ -237,7 +237,7 @@ private fun buildCards(a: MainActivity): List<List<SRow>> {
             a.launch(Settings.ACTION_SECURITY_SETTINGS, null)
         },
         SRow("Safety & emergency", R.drawable.ic_row_safety, TRed) {
-            a.launch(Settings.ACTION_EMERGENCY_SETTINGS, null)
+            a.launch(Settings.ACTION_SETTINGS, null)
         },
         SRow("Privacy protection", R.drawable.ic_row_guard, TBlue) { a.launch(Settings.ACTION_PRIVACY_SETTINGS, null) },
         SRow("Apps", R.drawable.ic_row_apps, TBlue) { a.launch(Settings.ACTION_APPLICATION_SETTINGS, null) },
