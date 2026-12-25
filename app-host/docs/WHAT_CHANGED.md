@@ -41,3 +41,4 @@ Module-side `ForceSvc` is pass 2. Until it exists the chip stays UNBOUND and cal
 - Settings page + dark console restyled to the reference: #FAFAFA ground, white 18dp cards, 36dp tinted tiles, #16357A buttons, #7C5CFF accent.
 - 21 vector icons added (row glyphs, section glyphs, chevron); gear tile + launcher gear PNGs generated.
 - PanelScreen header uses the gear tile, rows use per-section icons.
+- PanelScreen: the resource import is now `import dev.syssvc.R as Res` (icons read `Res.drawable.*`). Theme.kt declares `val R = 18.dp`, so `R` in that file was the corner radius, not the resource class.

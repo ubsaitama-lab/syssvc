@@ -30,7 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.syssvc.KeymapEngine
-import dev.syssvc.R
+import dev.syssvc.R as Res
 import dev.syssvc.module.ModuleRegistry
 import dev.syssvc.module.ModuleSpec
 import dev.syssvc.module.Section
@@ -143,7 +143,7 @@ private fun Header(onGear: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Image(
-            painter = painterResource(R.drawable.ic_tile_gear), contentDescription = null,
+            painter = painterResource(Res.drawable.ic_tile_gear), contentDescription = null,
             modifier = Modifier.size(34.dp)
         )
         Spacer(Modifier.width(10.dp))
@@ -158,7 +158,7 @@ private fun Header(onGear: () -> Unit) {
             contentAlignment = Alignment.Center
         ) {
             Image(
-                painter = painterResource(R.drawable.ic_launcher_gear), contentDescription = null,
+                painter = painterResource(Res.drawable.ic_launcher_gear), contentDescription = null,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -255,7 +255,7 @@ private fun SearchPill(v: String, set: (String) -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Image(
-            painter = painterResource(R.drawable.ic_row_globe), contentDescription = null,
+            painter = painterResource(Res.drawable.ic_row_globe), contentDescription = null,
             modifier = Modifier.size(12.dp)
         )
         Spacer(Modifier.width(7.dp))
@@ -304,16 +304,16 @@ private fun Divider() {
 }
 
 private fun sectionIcon(s: Section): Int = when (s) {
-    Section.AIM -> R.drawable.ic_sec_aim
-    Section.ESP -> R.drawable.ic_sec_esp
-    Section.FIGHT -> R.drawable.ic_sec_fight
-    Section.MOVE -> R.drawable.ic_sec_move
-    Section.WEAPON -> R.drawable.ic_sec_weapon
-    Section.BAN -> R.drawable.ic_sec_ban
-    Section.LOOT -> R.drawable.ic_sec_loot
-    Section.NET -> R.drawable.ic_sec_net
-    Section.VEHICLE -> R.drawable.ic_sec_vehicle
-    else -> R.drawable.ic_sec_misc
+    Section.AIM -> Res.drawable.ic_sec_aim
+    Section.ESP -> Res.drawable.ic_sec_esp
+    Section.FIGHT -> Res.drawable.ic_sec_fight
+    Section.MOVE -> Res.drawable.ic_sec_move
+    Section.WEAPON -> Res.drawable.ic_sec_weapon
+    Section.BAN -> Res.drawable.ic_sec_ban
+    Section.LOOT -> Res.drawable.ic_sec_loot
+    Section.NET -> Res.drawable.ic_sec_net
+    Section.VEHICLE -> Res.drawable.ic_sec_vehicle
+    else -> Res.drawable.ic_sec_misc
 }
 
 @Composable
