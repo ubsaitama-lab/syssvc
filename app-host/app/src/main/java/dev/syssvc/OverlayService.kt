@@ -46,11 +46,26 @@ class OverlayService : Service(), ModuleHost {
     private val handler = Handler(Looper.getMainLooper())
     private var lastPkg: String? = null
 
-    /* streamer mode */
+    /* streamer mode — windows are hidden while any capture (recorder, share, shot) runs */
     private var streamerOn = false
-    private var recording = false
+    private var recState = false
+    private var audioCast = false
+    private var capturing = false
+    private var captureHidden = false
+    private var shotHold = false
+    private var peek = false
+    private var calmTicks = 0
     private var recHooked = false
-    private val shotShow = Runnable { if (!recording) runCatching { vanish(false) } }
+    private val shotShow = Runnable { shotHold = false; runCatching { refreshHidden() } }
+    private val captureTick = object : Runnable {
+        override fun run() {
+            if (!streamerOn) return
+            audioCast = runCatching { submixRecording() }.getOrDefault(false)
+            capturing = recState || audioCast
+            runCatching { syncCapture() }
+            handler.postDelayed(this, 700)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -152,16 +167,21 @@ class OverlayService : Service(), ModuleHost {
         flags, PixelFormat.TRANSLUCENT
     ).apply { gravity = Gravity.TOP or Gravity.START }
 
-    /** Streamer mode: every overlay window is marked secure so captures cannot see it. */
-    private fun sec(p: WindowManager.LayoutParams): WindowManager.LayoutParams {
-        if (streamerOn) p.flags = p.flags or WindowManager.LayoutParams.FLAG_SECURE
-        return p
-    }
+    /**
+     * Streamer mode no longer marks the windows secure — that painted a black box in
+     * every capture. The windows stay ordinary and are hidden while a capture runs.
+     */
+    private fun sec(p: WindowManager.LayoutParams): WindowManager.LayoutParams = p
 
     fun showPanel() {
         try {
             hideBall()
-            if (panel != null) return
+            val open = panel
+            if (open != null) {
+                if (streamerOn && capturing) peek = true
+                if (open.visibility != View.VISIBLE) runCatching { open.visibility = View.VISIBLE }
+                return
+            }
             val e = engine ?: run {
                 lastPanelError = "Engine not ready"
                 toast("Engine not ready"); return
@@ -195,7 +215,7 @@ class OverlayService : Service(), ModuleHost {
             panelParams = p
             lastPanelError = ""
             runCatching { java.io.File(filesDir, "panel.txt").delete() }
-            if (recording && streamerOn) host.visibility = View.GONE
+            if (streamerOn && capturing) peek = true
             handler.postDelayed({ if (panel === host) runCatching { wm.updateViewLayout(host, p) } }, 120)
         } catch (t: Throwable) {
             android.util.Log.e("syssvc", "panel show failed", t)
@@ -318,24 +338,21 @@ class OverlayService : Service(), ModuleHost {
 
     fun applyStreamer(on: Boolean) {
         streamerOn = on
-        if (on) hookRecording()
-        else { recording = false; handler.removeCallbacks(shotShow) }
-        refreshSecure()
-        runCatching { vanish(on && recording) }
-    }
-
-    private fun refreshSecure() {
-        listOfNotNull(panel, ball, extra).forEach { setSecure(it, streamerOn) }
-    }
-
-    private fun setSecure(v: View, on: Boolean) {
-        val p = v.layoutParams as? WindowManager.LayoutParams ?: return
-        val f = if (on) p.flags or WindowManager.LayoutParams.FLAG_SECURE
-        else p.flags and WindowManager.LayoutParams.FLAG_SECURE.inv()
-        if (p.flags != f) {
-            p.flags = f
-            runCatching { wm.updateViewLayout(v, p) }
+        if (on) {
+            hookRecording()
+            handler.removeCallbacks(captureTick)
+            handler.post(captureTick)
+        } else {
+            handler.removeCallbacks(captureTick)
+            handler.removeCallbacks(shotShow)
+            shotHold = false; captureHidden = false; peek = false
+            runCatching { vanish(false) }
         }
+    }
+
+    /** One place decides whether the overlay is on screen or hidden. */
+    private fun refreshHidden() {
+        vanish(shotHold || captureHidden)
     }
 
     /** Hide every overlay window without tearing it down (fast, reversible). */
@@ -344,35 +361,64 @@ class OverlayService : Service(), ModuleHost {
         listOfNotNull(panel, ball, extra).forEach { if (it.visibility != vis) it.visibility = vis }
     }
 
+    /** Hide while a capture runs, bring the menu back once it has really stopped. */
+    private fun syncCapture() {
+        if (!streamerOn) return
+        if (capturing) {
+            calmTicks = 0
+            if (!captureHidden && !peek) {
+                captureHidden = true
+                runCatching { refreshHidden() }
+            }
+        } else if (captureHidden || peek) {
+            if (++calmTicks >= 2) {
+                captureHidden = false; peek = false; calmTicks = 0
+                runCatching { refreshHidden() }
+            }
+        }
+    }
+
+    /** Any other app pulling the playback mix = a recorder or a screen share with sound. */
+    private fun submixRecording(): Boolean {
+        if (Build.VERSION.SDK_INT < 29) return false
+        val am = getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return false
+        val cfgs = am.activeRecordingConfigurations ?: return false
+        val me = android.os.Process.myUid()
+        return cfgs.any { c -> c.clientUid != me && c.clientAudioSource == 8 /* REMOTE_SUBMIX */ }
+    }
+
     /**
-     * Android 14+: WindowManager tells us when a screen recorder is running.
-     * While one is, the overlay is fully hidden, so a recording shows pure game
-     * instead of a black FLAG_SECURE box. Reflection: API 34 only.
+     * Android 15+: WindowManager reports when this app is visible in a screen
+     * recording (recorder apps, Discord/WhatsApp/Messenger screen share).
+     * Needs DETECT_SCREEN_RECORDING in the manifest. Reflection: API 35+.
      */
     private fun hookRecording() {
-        if (recHooked || Build.VERSION.SDK_INT < 34) return
+        if (recHooked || Build.VERSION.SDK_INT < 35) return
         runCatching {
             val consumerCls = Class.forName("java.util.function.Consumer")
             val m = WindowManager::class.java.getMethod(
                 "addScreenRecordingCallback", java.util.concurrent.Executor::class.java, consumerCls)
             val c = java.util.function.Consumer<Int> { n -> handler.post { onRecording((n ?: 0) > 0) } }
-            m.invoke(wm, java.util.concurrent.Executor { r -> handler.post(r) }, c)
+            val first = m.invoke(wm, java.util.concurrent.Executor { r -> handler.post(r) }, c)
             recHooked = true
+            onRecording(((first as? Int) ?: 0) > 0)
         }.onFailure { android.util.Log.w("syssvc", "rec hook: " + it.message) }
     }
 
     private fun onRecording(on: Boolean) {
-        recording = on
+        recState = on
+        capturing = recState || audioCast
         if (!streamerOn) return
-        runCatching { vanish(on) }
+        runCatching { syncCapture() }
     }
 
-    /** Screenshot combo (power + vol-down) seen: blank the overlay for a beat, then bring it back. */
+    /** Screenshot combo (power + vol-down): hide the overlay for a beat so the shot is clean. */
     fun hideForShot() {
         if (!streamerOn) return
         handler.post {
             handler.removeCallbacks(shotShow)
-            runCatching { vanish(true) }
+            shotHold = true
+            runCatching { refreshHidden() }
             handler.postDelayed(shotShow, 1100)
         }
     }
