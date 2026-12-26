@@ -97,6 +97,22 @@ class OverlayService : Service(), ModuleHost {
      * refused we retry untyped, and if that is refused too we stop ourselves —
      * leaving startForegroundService() without an answer is the crash.
      */
+    private var fgsDone = false
+
+    private fun buildNotification(): Notification? = runCatching {
+        val nm = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(
+            NotificationChannel(CH, getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW))
+        Notification.Builder(this, CH)
+            .setContentTitle(getString(R.string.notif_title))
+            .setSmallIcon(R.drawable.ic_ball).setOngoing(true).build()
+    }.onFailure { android.util.Log.e("syssvc", "notification build failed", it) }.getOrNull()
+
+    /**
+     * Android 14+ wants the foreground type spelled out. If the typed call is
+     * refused we retry untyped, and if that is refused too we stop ourselves —
+     * leaving startForegroundService() without an answer is the crash.
+     */
     private fun startForegroundCompat() {
         if (fgsDone) return
         val n = buildNotification()
@@ -142,24 +158,18 @@ class OverlayService : Service(), ModuleHost {
             }
             val d = resources.displayMetrics.density
             val host = OverlayComposeHost(this)
+            val accent = androidx.compose.ui.graphics.Color(accentColor())
             host.attach {
-                try {
-                    dev.syssvc.ui.theme.SyssvcTheme(androidx.compose.ui.graphics.Color(accentColor())) {
-                        PanelScreen(
-                            engine = e, profile = e.profile,
-                            link = { (backend as? ModuleClient)?.isBound == true },
-                            onGear = { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                            onHide = { e.fire("TOGGLE_OVERLAY") },
-                            onStreamer = { e.fire("STREAMER") },
-                            onBall = { hidePanel(); showBall() },
-                            onDrag = { dx, dy -> movePanel(dx, dy) },
-                            onListen = { }
-                        )
-                    }
-                } catch (t: Throwable) {
-                    android.util.Log.e("syssvc", "panel compose failed", t)
-                    androidx.compose.material3.Text(
-                        "Panel error", color = androidx.compose.ui.graphics.Color(0xFFF2F2F7)
+                dev.syssvc.ui.theme.SyssvcTheme(accent) {
+                    PanelScreen(
+                        engine = e, profile = e.profile,
+                        link = { (backend as? ModuleClient)?.isBound == true },
+                        onGear = { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                        onHide = { e.fire("TOGGLE_OVERLAY") },
+                        onStreamer = { e.fire("STREAMER") },
+                        onBall = { hidePanel(); showBall() },
+                        onDrag = { dx, dy -> movePanel(dx, dy) },
+                        onListen = { }
                     )
                 }
             }
@@ -231,72 +241,6 @@ class OverlayService : Service(), ModuleHost {
         val p = lp((resources.displayMetrics.widthPixels * .9f).toInt(), (420 * resources.displayMetrics.density).toInt(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
         p.x = (resources.displayMetrics.widthPixels * .05f).toInt(); p.y = 140
-        addExtra(host, p)
-    }
-
-    private fun showRecorder() {
-        extra?.let { it.destroy(); runCatching { wm.removeView(it) } }
-        val host = OverlayComposeHost(this)
-        host.attach {
-            dev.syssvc.ui.theme.SyssvcTheme {
-                GestureRecorderScreen(onClose = { closeExtra() }, onPlay = { g ->
-                    KeyAccessibilityService.instance?.play(g); closeExtra()
-                })
-            }
-        }
-        addExtra(host, lp(-1, -1,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL))
-    }
-
-    private fun addExtra(host: OverlayComposeHost, p: WindowManager.LayoutParams) {
-        try {
-            wm.addView(host, p); extra = host
-        } catch (t: Throwable) {
-            android.util.Log.e("syssvc", "sheet add failed", t)
-            runCatching { host.destroy() }
-        }
-    }
-
-    private fun closeExtra() {
-        extra?.let { it.destroy(); runCatching { wm.removeView(it) } }
-        extra = null
-    }
-
-    private fun attachTapLayer() {
-        if (tapLayer != null) return
-        val t = TapLayer(this).apply {
-            passThrough = { Prefs.volumePassthrough }
-            onTap = { n -> TapBus.emit(n); engine?.dispatch(Trigger.Kind.TAP, n.toString()) }
-            replayTap = { x, y -> KeyAccessibilityService.instance?.tap(x, y) }
-        }
-        try {
-            wm.addView(t, lp(-1, -1,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL))
-            tapLayer = t
-        } catch (e: Throwable) {
-            android.util.Log.e("syssvc", "tap layer add failed", e)
-        }
-    }
-
-    fun setTapLayer(on: Boolean) {
-        if (on) attachTapLayer() else tapLayer?.let { runCatching { wm.removeView(it) } }.also { tapLayer = null }
-    }
-
-    override fun toggle(id: String) = engine?.toggle(id) ?: Unit
-    override fun setValue(id: String, v: Int) = engine?.setValue(id, v) ?: Unit
-    override fun run(spec: ModuleSpec) = engine?.run(spec) ?: Unit
-    override fun toast(msg: String) { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
-
-    override fun onBind(i: Intent?): IBinder? = null
-
-    override fun onDestroy() {
-        handler.removeCallbacksAndMessages(null)
-        hidePanel(); hideBall(); closeExtra()
-        tapLayer?.let { runCatching { wm.removeView(it) } }
-        backend.release(); instance = null
-        super.onDestroy()
-    }
-}40
         addExtra(host, p)
     }
 
