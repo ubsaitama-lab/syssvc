@@ -64,7 +64,9 @@ fun PanelScreen(
 ) {
     var query by remember { mutableStateOf("") }
     var page by remember { mutableIntStateOf(0) }
-    val rev = remember { mutableIntStateOf(0) }
+    /* engine.revision is Compose state: a panel tap and a hardware keybind both bump it,
+       so every row re-reads the engine on the spot instead of on reopen. */
+    val rev = engine.revision.intValue
     var bound by remember { mutableStateOf(false) }
     val sections: List<Section> = Section.entries
     val idx = page.coerceIn(0, sections.size - 1)
@@ -91,7 +93,7 @@ fun PanelScreen(
         ) {
             Header(onGear, onStreamer, onHide, onBall)
             Box(Modifier.fillMaxWidth().height(1.dp).background(NeLine))
-            ProfileBar(engine.profile, engine) { rev.intValue = rev.intValue + 1 }
+            ProfileBar(engine.profile, engine) { }
             FilterField(query) { query = it }
             SectionRail(sections, idx) { page = it }
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -234,13 +236,13 @@ private fun Chip(t: String, tap: () -> Unit) {
 /* ------------------------------------------------------------ page body */
 
 @Composable
-private fun KeymapPage(engine: KeymapEngine, onListen: (String) -> Unit, rev: MutableIntState) {
-    KeymapScreen(engine, onListen, rev.intValue) { rev.intValue = rev.intValue + 1 }
+private fun KeymapPage(engine: KeymapEngine, onListen: (String) -> Unit, rev: Int) {
+    KeymapScreen(engine, onListen, rev) { }
 }
 
 @Composable
-private fun ModulePage(sec: Section, query: String, engine: KeymapEngine, rev: MutableIntState) {
-    val rv = rev.intValue
+private fun ModulePage(sec: Section, query: String, engine: KeymapEngine, rev: Int) {
+    val rv = rev
     val rows = ModuleRegistry.inSection(sec)
         .filter { query.isEmpty() || it.label.contains(query, true) }
     Column(
@@ -259,7 +261,7 @@ private fun ModulePage(sec: Section, query: String, engine: KeymapEngine, rev: M
                     .border(1.dp, NeLine.copy(alpha = .5f), RoundedCornerShape(RSm))
             ) {
                 rows.forEach { spec ->
-                    ModuleRow(spec, engine, rv) { rev.intValue = rev.intValue + 1 }
+                    ModuleRow(spec, engine, rv)
                     Box(Modifier.fillMaxWidth().padding(start = 10.dp).height(1.dp).background(Color(0x2E3BFF8B)))
                 }
             }
@@ -280,9 +282,10 @@ private fun SectionHeader(title: String, count: Int) {
 }
 
 @Composable
-private fun ModuleRow(spec: ModuleSpec, engine: KeymapEngine, rev: Int, onChange: () -> Unit) {
-    /* rev is the refresh key: it changes on every toggle/slider move, so the row
-       re-reads the engine instead of showing what it saw when the panel opened. */
+private fun ModuleRow(spec: ModuleSpec, engine: KeymapEngine, rev: Int) {
+    /* rev is the engine revision: it changes on every toggle/slider move and on every
+       hardware keybind, so the row re-reads the engine instead of showing what it saw
+       when the panel opened. */
     val on = remember(spec.id, rev) { engine.isOn(spec.id) }
     val value = remember(spec.id, rev) { engine.valueOf(spec.id) }
     val choice = remember(spec.id, rev) { engine.choiceOf(spec.id) }
@@ -296,9 +299,9 @@ private fun ModuleRow(spec: ModuleSpec, engine: KeymapEngine, rev: Int, onChange
         )
         Spacer(Modifier.width(5.dp))
         when (spec.kind) {
-            ModuleSpec.Kind.TOGGLE -> SwitchDot(on) { engine.toggle(spec.id); onChange() }
+            ModuleSpec.Kind.TOGGLE -> SwitchDot(on) { engine.toggle(spec.id) }
             ModuleSpec.Kind.SLIDER -> ValueSlider(value, spec.min, spec.max) {
-                engine.setValue(spec.id, it); onChange()
+                engine.setValue(spec.id, it)
             }
             ModuleSpec.Kind.CHOICE -> {
                 val opts = spec.options
@@ -306,11 +309,10 @@ private fun ModuleRow(spec: ModuleSpec, engine: KeymapEngine, rev: Int, onChange
                 Pill(label) {
                     if (opts.isNotEmpty()) {
                         engine.setChoice(spec.id, (choice + 1) % opts.size)
-                        onChange()
                     }
                 }
             }
-            ModuleSpec.Kind.ACTION -> Pill("RUN") { engine.run(spec); onChange() }
+            ModuleSpec.Kind.ACTION -> Pill("RUN") { engine.run(spec) }
         }
     }
 }

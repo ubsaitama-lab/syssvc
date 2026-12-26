@@ -1,12 +1,12 @@
 package dev.syssvc
 
+import androidx.compose.runtime.mutableIntStateOf
 import dev.syssvc.module.CheatBackend
 import dev.syssvc.module.ModuleHost
 import dev.syssvc.module.ModuleRegistry
 import dev.syssvc.module.ModuleSpec
 import dev.syssvc.profile.Profile
 import dev.syssvc.profile.ProfileStore
-import dev.syssvc.profile.TouchZone
 
 class KeymapEngine(
     private val host: ModuleHost,
@@ -15,13 +15,24 @@ class KeymapEngine(
     var profile: Profile = ProfileStore.get(ProfileStore.DEFAULT)
         private set
 
+    /**
+     * Compose-observable tick. Every mutation bumps it — a panel tap and a
+     * hardware keybind alike — so the floating menu and the keymap list re-read
+     * the engine in the same frame instead of waiting for the panel to reopen.
+     */
+    val revision = mutableIntStateOf(0)
+
     var onChanged: (() -> Unit)? = null
     var onVisibility: ((Boolean) -> Unit)? = null
     var onStreamer: ((Boolean) -> Unit)? = null
     var onProfile: ((Profile) -> Unit)? = null
     var onOpen: ((String) -> Unit)? = null
-    var onZones: (() -> Unit)? = null
     var visible = true
+
+    private fun bump() {
+        revision.intValue = revision.intValue + 1
+        onChanged?.invoke()
+    }
 
     /** True while the keymap screen waits for the next key press. */
     var captureArmed = false
@@ -31,7 +42,7 @@ class KeymapEngine(
     fun useProfile(p: Profile) {
         profile = p
         onProfile?.invoke(p)
-        onChanged?.invoke()
+        bump()
     }
 
     fun isOn(id: String) = profile.states[id] ?: ModuleRegistry.byId[id]?.default ?: false
@@ -43,19 +54,19 @@ class KeymapEngine(
         profile.states[id] = now
         backend.onToggle(id, now)
         if (id == "misc.streamer") onStreamer?.invoke(now)
-        ProfileStore.persist(); onChanged?.invoke()
+        ProfileStore.persist(); bump()
     }
 
     fun setValue(id: String, v: Int) {
         profile.values[id] = v
         backend.onValue(id, v)
-        ProfileStore.persist(); onChanged?.invoke()
+        ProfileStore.persist(); bump()
     }
 
     fun setChoice(id: String, i: Int) {
         profile.choices[id] = i
         backend.onChoice(id, ModuleRegistry.byId[id]?.options?.getOrNull(i) ?: "")
-        ProfileStore.persist(); onChanged?.invoke()
+        ProfileStore.persist(); bump()
     }
 
     fun run(spec: ModuleSpec) {
@@ -75,12 +86,12 @@ class KeymapEngine(
 
     fun rebind(action: String, t: Trigger) {
         profile.binds()[action] = t
-        ProfileStore.persist(); onChanged?.invoke()
+        ProfileStore.persist(); bump()
     }
 
     fun clearBind(action: String) {
         profile.binds().remove(action)
-        ProfileStore.persist(); onChanged?.invoke()
+        ProfileStore.persist(); bump()
     }
 
     /** Wait for the next key / button; the service hands it over through captureSink. */
@@ -95,14 +106,14 @@ class KeymapEngine(
             captureArmed = false
             rebind(a, t)
         }
-        onChanged?.invoke()
+        bump()
     }
 
     fun disarmCapture() {
         KeyAccessibilityService.instance?.captureSink = null
         pendingAction = null
         captureArmed = false
-        onChanged?.invoke()
+        bump()
     }
 
     fun fire(action: String) {
@@ -131,51 +142,6 @@ class KeymapEngine(
         return true
     }
 
-    /* -------------------------------------------------------- touch zones */
-
-    fun zones(): List<TouchZone> = profile.zoneList()
-
-    fun addZone() {
-        profile.zoneList().add(TouchZone(action = "", fingers = 2, taps = 2, x = 0.62f, y = 0.30f))
-        ProfileStore.persist(); onZones?.invoke(); onChanged?.invoke()
-    }
-
-    fun removeZone(i: Int) {
-        val l = profile.zoneList()
-        if (i !in l.indices) return
-        l.removeAt(i)
-        ProfileStore.persist(); onZones?.invoke(); onChanged?.invoke()
-    }
-
-    fun setZoneAction(i: Int, action: String) {
-        val z = profile.zoneList().getOrNull(i) ?: return
-        z.action = action
-        ProfileStore.persist(); onZones?.invoke(); onChanged?.invoke()
-    }
-
-    fun cycleZoneFingers(i: Int) {
-        val z = profile.zoneList().getOrNull(i) ?: return
-        z.fingers = if (z.fingers >= 4) 1 else z.fingers + 1
-        ProfileStore.persist(); onZones?.invoke(); onChanged?.invoke()
-    }
-
-    fun cycleZoneTaps(i: Int) {
-        val z = profile.zoneList().getOrNull(i) ?: return
-        z.taps = if (z.taps >= 5) 1 else z.taps + 1
-        ProfileStore.persist(); onZones?.invoke(); onChanged?.invoke()
-    }
-
-    fun moveZone(i: Int, x: Float, y: Float) {
-        val z = profile.zoneList().getOrNull(i) ?: return
-        z.x = x; z.y = y
-        ProfileStore.persist()
-    }
-
-    fun fireZone(i: Int) {
-        val z = profile.zoneList().getOrNull(i) ?: return
-        if (z.action.isNotEmpty()) fire(z.action)
-    }
-
     /* ------------------------------------------------------------- labels */
 
     fun actionLabel(id: String): String = when (id) {
@@ -192,7 +158,6 @@ class KeymapEngine(
     fun resetProfile() {
         ProfileStore.reset(profile.id)
         profile = ProfileStore.get(profile.id)
-        onZones?.invoke()
-        onChanged?.invoke()
+        bump()
     }
 }

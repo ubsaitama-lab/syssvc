@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.syssvc.KeymapEngine
 import dev.syssvc.Prefs
-import dev.syssvc.ui.theme.Accent
 import dev.syssvc.ui.theme.Dim
 import dev.syssvc.ui.theme.Warn
 import kotlinx.coroutines.delay
@@ -30,9 +29,9 @@ private val NeDim = Color(0x993BFF8B)
 private val NeLine = Color(0x663BFF8B)
 
 /**
- * Keymapping, two tabs. HARDWARE: pick an action, press the key you want, it is
- * saved. SCREEN TOUCH: hotspots that count N fingers x M taps on the game screen.
+ * Hardware keymapping. Pick an action, press the key you want and it is saved.
  * Nothing is preset — an empty profile starts with no bindings at all.
+ * `rev` is the engine revision, so the list re-reads the moment a key lands.
  */
 @Composable
 fun KeymapScreen(
@@ -41,8 +40,7 @@ fun KeymapScreen(
     rev: Int = 0,
     onChanged: () -> Unit = {}
 ) {
-    var tab by remember { mutableIntStateOf(0) }
-    var picker by remember { mutableStateOf("") }
+    var picking by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf("") }
 
     LaunchedEffect(listening) {
@@ -56,11 +54,6 @@ fun KeymapScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
-            TabChip("HARDWARE", tab == 0) { tab = 0; picker = "" }
-            Spacer(Modifier.width(5.dp))
-            TabChip("SCREEN TOUCH", tab == 1) { tab = 1; picker = "" }
-        }
         if (listening.isNotEmpty()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 3.dp),
@@ -75,42 +68,20 @@ fun KeymapScreen(
         }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (picker.isNotEmpty()) {
+            if (picking) {
                 Picker(engine, rev) { id ->
-                    val target = picker
-                    picker = ""
-                    if (target == "hw") {
-                        listening = id
-                        engine.armCapture(id)
-                    } else {
-                        val i = target.removePrefix("zone:").toIntOrNull() ?: -1
-                        if (i >= 0) { engine.setZoneAction(i, id); onChanged() }
-                    }
+                    picking = false
+                    listening = id
+                    engine.armCapture(id)
+                    onListen(id)
                 }
             } else {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    if (tab == 0) {
-                        HardwareTab(engine, rev, listening, onChanged, { listening = it }, { picker = "hw" })
-                    } else {
-                        TouchTab(engine, rev, onChanged) { picker = "zone:$it" }
-                    }
+                    HardwareTab(engine, rev, listening, onChanged, { listening = it }) { picking = true }
                 }
             }
         }
     }
-}
-
-@Composable
-private fun TabChip(text: String, on: Boolean, tap: () -> Unit) {
-    Text(
-        text, fontSize = 8.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
-        color = if (on) Color(0xFF04120A) else NeDim,
-        modifier = Modifier
-            .background(if (on) Ne else Color(0x33060F0A), RoundedCornerShape(5.dp))
-            .border(1.dp, if (on) Ne else NeLine, RoundedCornerShape(5.dp))
-            .pointerInput(on) { detectTapGestures { tap() } }
-            .padding(horizontal = 9.dp, vertical = 5.dp)
-    )
 }
 
 @Composable
@@ -182,59 +153,6 @@ private fun HardwareTab(
         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
             .border(1.dp, NeLine, RoundedCornerShape(5.dp))
             .pointerInput(rev) { detectTapGestures { addBinding() } }
-            .padding(horizontal = 10.dp, vertical = 5.dp)
-    )
-}
-
-@Composable
-private fun TouchTab(engine: KeymapEngine, rev: Int, onChanged: () -> Unit, pick: (Int) -> Unit) {
-    val list = remember(rev) { engine.zones().toList() }
-
-    Text(
-        "Hotspots sit on the game screen and only take touches inside the circle.",
-        color = NeDim, fontSize = 7.5.sp, fontFamily = FontFamily.Monospace,
-        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-    )
-
-    if (list.isEmpty()) {
-        Text(
-            "No hotspots yet.", color = Dim, fontSize = 9.sp, fontFamily = FontFamily.Monospace,
-            modifier = Modifier.padding(10.dp)
-        )
-    }
-
-    list.forEachIndexed { i, z ->
-        Column(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 5.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    engine.actionLabel(z.action), color = Color(0xFFE8FFF0), fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Chip("SET", Accent) { pick(i) }
-                Spacer(Modifier.width(4.dp))
-                Chip("DEL", Warn) { engine.removeZone(i); onChanged() }
-            }
-            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Chip("FINGERS ${z.fingers}") { engine.cycleZoneFingers(i); onChanged() }
-                Spacer(Modifier.width(4.dp))
-                Chip("TAPS ×${z.taps}") { engine.cycleZoneTaps(i); onChanged() }
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    "drag circle on screen", color = Dim, fontSize = 7.5.sp,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
-        }
-        Box(Modifier.fillMaxWidth().padding(start = 10.dp).height(1.dp).background(Color(0x2E3BFF8B)))
-    }
-
-    Text(
-        "+ ADD HOTSPOT", color = Ne, fontSize = 9.5.sp, fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-            .border(1.dp, NeLine, RoundedCornerShape(5.dp))
-            .pointerInput(rev) { detectTapGestures { engine.addZone(); onChanged() } }
             .padding(horizontal = 10.dp, vertical = 5.dp)
     )
 }

@@ -35,8 +35,6 @@ class OverlayService : Service(), ModuleHost {
         @Volatile var lastPanelError: String = ""
     }
 
-    private class ZoneWin(val view: TouchZoneView, val params: WindowManager.LayoutParams)
-
     private lateinit var wm: WindowManager
     var engine: KeymapEngine? = null
     private val backend: CheatBackend by lazy { ModuleClient(this) }
@@ -47,7 +45,6 @@ class OverlayService : Service(), ModuleHost {
     private var panelParams: WindowManager.LayoutParams? = null
     private val handler = Handler(Looper.getMainLooper())
     private var lastPkg: String? = null
-    private val zoneWin = ArrayList<ZoneWin>()
 
     /* streamer mode */
     private var streamerOn = false
@@ -70,14 +67,12 @@ class OverlayService : Service(), ModuleHost {
             e.onStreamer = { g -> runCatching { applyStreamer(g) } }
             e.onOpen = { what -> runCatching { if (what == "profiles") showProfiles() else showRecorder() } }
             e.onProfile = { p -> runCatching { backend.attach(p.id) } }
-            e.onZones = { runCatching { rebuildZones() } }
 
             val pkg = GameWatcher.isGameRunning(this)
             e.useProfile(ProfileStore.forPackage(pkg))
             runCatching { backend.attach(pkg) }
             if (Prefs.tapLayer) attachTapLayer()
             runCatching { applyStreamer(e.isOn("misc.streamer")) }
-            runCatching { rebuildZones() }
             watchProfiles()
         } catch (t: Throwable) {
             android.util.Log.e("syssvc", "overlay start failed", t)
@@ -94,7 +89,6 @@ class OverlayService : Service(), ModuleHost {
                     engine?.useProfile(p)
                     backend.attach(pkg)
                     toast("PROFILE · ${p.label}")
-                    runCatching { rebuildZones() }
                 }
                 handler.postDelayed(this, 1500)
             }
@@ -320,48 +314,6 @@ class OverlayService : Service(), ModuleHost {
         if (on) attachTapLayer() else tapLayer?.let { runCatching { wm.removeView(it) } }.also { tapLayer = null }
     }
 
-    /* ------------------------------------------------------ touch hotspots */
-
-    /** Rebuild every hotspot window from the active profile. */
-    fun rebuildZones() {
-        clearZones()
-        val e = engine ?: return
-        val dm = resources.displayMetrics
-        e.zones().forEachIndexed { i, z ->
-            if (!z.enabled) return@forEachIndexed
-            val v = TouchZoneView(this)
-            v.fingers = z.fingers.coerceIn(1, 5)
-            v.taps = z.taps.coerceIn(1, 5)
-            v.caption = e.actionLabel(z.action)
-            v.onFire = { runCatching { e.fireZone(i) } }
-
-            val size = (z.size.coerceIn(56, 220) * dm.density).toInt()
-            val p = sec(lp(size, size,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL))
-            p.x = (z.x * dm.widthPixels).toInt().coerceIn(0, (dm.widthPixels - size).coerceAtLeast(0))
-            p.y = (z.y * dm.heightPixels).toInt().coerceIn(0, (dm.heightPixels - size).coerceAtLeast(0))
-
-            v.onDrag = { dx, dy ->
-                p.x += dx.toInt(); p.y += dy.toInt()
-                runCatching { wm.updateViewLayout(v, p) }
-            }
-            v.onDragEnd = {
-                e.moveZone(i, p.x.toFloat() / dm.widthPixels, p.y.toFloat() / dm.heightPixels)
-            }
-            try {
-                wm.addView(v, p)
-                zoneWin.add(ZoneWin(v, p))
-            } catch (t: Throwable) {
-                android.util.Log.e("syssvc", "zone add failed", t)
-            }
-        }
-    }
-
-    private fun clearZones() {
-        zoneWin.forEach { runCatching { wm.removeView(it.view) } }
-        zoneWin.clear()
-    }
-
     /* --------------------------------------------------------- streamer */
 
     fun applyStreamer(on: Boolean) {
@@ -374,7 +326,6 @@ class OverlayService : Service(), ModuleHost {
 
     private fun refreshSecure() {
         listOfNotNull(panel, ball, extra).forEach { setSecure(it, streamerOn) }
-        zoneWin.forEach { setSecure(it.view, streamerOn) }
     }
 
     private fun setSecure(v: View, on: Boolean) {
@@ -391,7 +342,6 @@ class OverlayService : Service(), ModuleHost {
     private fun vanish(on: Boolean) {
         val vis = if (on) View.GONE else View.VISIBLE
         listOfNotNull(panel, ball, extra).forEach { if (it.visibility != vis) it.visibility = vis }
-        zoneWin.forEach { if (it.view.visibility != vis) it.view.visibility = vis }
     }
 
     /**
@@ -437,7 +387,6 @@ class OverlayService : Service(), ModuleHost {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         hidePanel(); hideBall(); closeExtra()
-        clearZones()
         tapLayer?.let { runCatching { wm.removeView(it) } }
         backend.release(); instance = null
         super.onDestroy()

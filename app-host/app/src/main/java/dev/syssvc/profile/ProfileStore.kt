@@ -29,7 +29,7 @@ object ProfileStore {
 
         if (sp.getInt("ver", 1) < STORE_VERSION) {
             /* v2: no preset keymap, the user records every binding himself */
-            cache.values.forEach { it.keymap = mutableMapOf(); it.zoneList() }
+            cache.values.forEach { it.keymap = mutableMapOf() }
             sp.edit().putInt("ver", STORE_VERSION).apply()
         }
         persist()
@@ -44,7 +44,6 @@ object ProfileStore {
     fun reset(id: String) {
         val p = get(id)
         p.keymap = mutableMapOf()
-        p.zones = mutableListOf()
         p.states.clear(); p.values.clear(); p.choices.clear()
         persist()
     }
