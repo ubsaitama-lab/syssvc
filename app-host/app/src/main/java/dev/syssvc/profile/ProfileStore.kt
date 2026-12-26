@@ -20,9 +20,10 @@ object ProfileStore {
     fun init(c: Context) {
         sp = c.getSharedPreferences("syssvc_profiles", Context.MODE_PRIVATE)
         val json = sp.getString("profiles", null)
-        cache = if (json == null) mutableMapOf() else runCatching {
-            gson.fromJson(json, object : TypeToken<MutableMap<String, Profile>>() {}.type)
-        }.getOrNull() ?: mutableMapOf()
+        val loaded: MutableMap<String, Profile>? = if (json == null) null else runCatching<MutableMap<String, Profile>> {
+            gson.fromJson<MutableMap<String, Profile>>(json, object : TypeToken<MutableMap<String, Profile>>() {}.type)
+        }.getOrNull()
+        cache = loaded ?: mutableMapOf()
         cache.getOrPut(DEFAULT) { Profile(DEFAULT, "Default") }
         KNOWN.forEach { (pkg, label) -> cache.getOrPut(pkg) { Profile(pkg, label) } }
 
@@ -52,7 +53,7 @@ object ProfileStore {
 
     fun importAll(json: String): Boolean = runCatching {
         val parsed: MutableMap<String, Profile> =
-            gson.fromJson(json, object : TypeToken<MutableMap<String, Profile>>() {}.type)
+            gson.fromJson<MutableMap<String, Profile>>(json, object : TypeToken<MutableMap<String, Profile>>() {}.type)
         if (parsed.isEmpty()) return false
         cache = parsed
         cache.getOrPut(DEFAULT) { Profile(DEFAULT, "Default") }
@@ -63,7 +64,7 @@ object ProfileStore {
     fun exportOne(id: String): String = gson.toJson(get(id))
 
     fun importOne(json: String): Boolean = runCatching {
-        val p: Profile = gson.fromJson(json, Profile::class.java)
+        val p: Profile = gson.fromJson<Profile>(json, Profile::class.java)
         if (p.id.isBlank()) return false
         cache[p.id] = p
         persist()
