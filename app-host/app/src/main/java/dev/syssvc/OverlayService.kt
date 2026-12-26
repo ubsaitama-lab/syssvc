@@ -46,7 +46,8 @@ class OverlayService : Service(), ModuleHost {
     private val handler = Handler(Looper.getMainLooper())
     private var lastPkg: String? = null
 
-    /* streamer mode — windows are hidden while any capture (recorder, share, shot) runs */
+    /* streamer mode — layers are skipped in captures; on a ROM where the hidden call
+       fails the windows are hidden for the duration instead (fallback path) */
     private var streamerOn = false
     private var recState = false
     private var audioCast = false
@@ -168,8 +169,8 @@ class OverlayService : Service(), ModuleHost {
     ).apply { gravity = Gravity.TOP or Gravity.START }
 
     /**
-     * Streamer mode no longer marks the windows secure — that painted a black box in
-     * every capture. The windows stay ordinary and are hidden while a capture runs.
+     * Streamer mode keeps the windows ordinary (FLAG_SECURE painted a black box) and
+     * marks each layer SKIP_SCREENSHOT instead, which drops it out of every capture.
      */
     private fun sec(p: WindowManager.LayoutParams): WindowManager.LayoutParams = p
 
@@ -211,6 +212,7 @@ class OverlayService : Service(), ModuleHost {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL))
             p.x = 24; p.y = 160
             wm.addView(host, p)
+            if (streamerOn) CaptureSkip.set(host, true)
             panel = host
             panelParams = p
             lastPanelError = ""
@@ -268,6 +270,7 @@ class OverlayService : Service(), ModuleHost {
         }
         try {
             wm.addView(host, p); ball = host
+            if (streamerOn) CaptureSkip.set(host, true)
         } catch (t: Throwable) {
             android.util.Log.e("syssvc", "ball add failed", t)
             runCatching { host.destroy() }
@@ -303,6 +306,7 @@ class OverlayService : Service(), ModuleHost {
     private fun addExtra(host: OverlayComposeHost, p: WindowManager.LayoutParams) {
         try {
             wm.addView(host, p); extra = host
+            if (streamerOn) CaptureSkip.set(host, true)
         } catch (t: Throwable) {
             android.util.Log.e("syssvc", "sheet add failed", t)
             runCatching { host.destroy() }
@@ -338,6 +342,7 @@ class OverlayService : Service(), ModuleHost {
 
     fun applyStreamer(on: Boolean) {
         streamerOn = on
+        skipAll(on)
         if (on) {
             hookRecording()
             handler.removeCallbacks(captureTick)
@@ -350,8 +355,17 @@ class OverlayService : Service(), ModuleHost {
         }
     }
 
-    /** One place decides whether the overlay is on screen or hidden. */
+    /** Put the skip flag on every live overlay window, or take it off again. */
+    private fun skipAll(on: Boolean) {
+        listOfNotNull(panel, ball, extra).forEach { v -> runCatching { CaptureSkip.set(v, on) } }
+    }
+
+    /**
+     * When the system honours SKIP_SCREENSHOT the windows stay up and are simply
+     * absent from the capture, so hiding is only the fallback path.
+     */
     private fun refreshHidden() {
+        if (CaptureSkip.supported) { runCatching { vanish(false) }; return }
         vanish(shotHold || captureHidden)
     }
 
@@ -415,7 +429,7 @@ class OverlayService : Service(), ModuleHost {
 
     /** Screenshot combo (power + vol-down): hide the overlay for a beat so the shot is clean. */
     fun hideForShot() {
-        if (!streamerOn) return
+        if (!streamerOn || CaptureSkip.supported) return
         handler.post {
             handler.removeCallbacks(shotShow)
             shotHold = true

@@ -32,6 +32,7 @@ class SysApp : Application() {
             previous?.uncaughtException(t, e)
         }
         try {
+            CaptureSkip.init()
             Prefs.ensure(this)
             ProfileStore.init(this)
             GestureStore.init(this)
