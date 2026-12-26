@@ -97,22 +97,6 @@ class OverlayService : Service(), ModuleHost {
      * refused we retry untyped, and if that is refused too we stop ourselves —
      * leaving startForegroundService() without an answer is the crash.
      */
-    private var fgsDone = false
-
-    private fun buildNotification(): Notification? = runCatching {
-        val nm = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(
-            NotificationChannel(CH, getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW))
-        Notification.Builder(this, CH)
-            .setContentTitle(getString(R.string.notif_title))
-            .setSmallIcon(R.drawable.ic_ball).setOngoing(true).build()
-    }.onFailure { android.util.Log.e("syssvc", "notification build failed", it) }.getOrNull()
-
-    /**
-     * Android 14+ wants the foreground type spelled out. If the typed call is
-     * refused we retry untyped, and if that is refused too we stop ourselves —
-     * leaving startForegroundService() without an answer is the crash.
-     */
     private fun startForegroundCompat() {
         if (fgsDone) return
         val n = buildNotification()
