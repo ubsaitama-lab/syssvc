@@ -1,9 +1,12 @@
 package dev.syssvc
 
-import android.app.*
-import android.content.pm.ServiceInfo
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
@@ -11,13 +14,14 @@ import android.os.IBinder
 import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
 import dev.syssvc.gesture.GestureStore
 import dev.syssvc.module.CheatBackend
+import dev.syssvc.module.ModuleClient
 import dev.syssvc.module.ModuleHost
 import dev.syssvc.module.ModuleSpec
-import dev.syssvc.module.ModuleClient
 import dev.syssvc.profile.ProfileStore
 import dev.syssvc.ui.*
 
@@ -31,6 +35,8 @@ class OverlayService : Service(), ModuleHost {
         @Volatile var lastPanelError: String = ""
     }
 
+    private class ZoneWin(val view: TouchZoneView, val params: WindowManager.LayoutParams)
+
     private lateinit var wm: WindowManager
     var engine: KeymapEngine? = null
     private val backend: CheatBackend by lazy { ModuleClient(this) }
@@ -41,6 +47,13 @@ class OverlayService : Service(), ModuleHost {
     private var panelParams: WindowManager.LayoutParams? = null
     private val handler = Handler(Looper.getMainLooper())
     private var lastPkg: String? = null
+    private val zoneWin = ArrayList<ZoneWin>()
+
+    /* streamer mode */
+    private var streamerOn = false
+    private var recording = false
+    private var recHooked = false
+    private val shotShow = Runnable { if (!recording) runCatching { vanish(false) } }
 
     override fun onCreate() {
         super.onCreate()
@@ -54,14 +67,17 @@ class OverlayService : Service(), ModuleHost {
             val e = KeymapEngine(this, backend)
             engine = e
             e.onVisibility = { on -> if (on) runCatching { showPanel() } else runCatching { hidePanel() } }
-            e.onStreamer = { g -> runCatching { if (g) hidePanel(peek = true) else showPanel() } }
+            e.onStreamer = { g -> runCatching { applyStreamer(g) } }
             e.onOpen = { what -> runCatching { if (what == "profiles") showProfiles() else showRecorder() } }
             e.onProfile = { p -> runCatching { backend.attach(p.id) } }
+            e.onZones = { runCatching { rebuildZones() } }
 
             val pkg = GameWatcher.isGameRunning(this)
             e.useProfile(ProfileStore.forPackage(pkg))
             runCatching { backend.attach(pkg) }
             if (Prefs.tapLayer) attachTapLayer()
+            runCatching { applyStreamer(e.isOn("misc.streamer")) }
+            runCatching { rebuildZones() }
             watchProfiles()
         } catch (t: Throwable) {
             android.util.Log.e("syssvc", "overlay start failed", t)
@@ -78,6 +94,7 @@ class OverlayService : Service(), ModuleHost {
                     engine?.useProfile(p)
                     backend.attach(pkg)
                     toast("PROFILE · ${p.label}")
+                    runCatching { rebuildZones() }
                 }
                 handler.postDelayed(this, 1500)
             }
@@ -141,6 +158,12 @@ class OverlayService : Service(), ModuleHost {
         flags, PixelFormat.TRANSLUCENT
     ).apply { gravity = Gravity.TOP or Gravity.START }
 
+    /** Streamer mode: every overlay window is marked secure so captures cannot see it. */
+    private fun sec(p: WindowManager.LayoutParams): WindowManager.LayoutParams {
+        if (streamerOn) p.flags = p.flags or WindowManager.LayoutParams.FLAG_SECURE
+        return p
+    }
+
     fun showPanel() {
         try {
             hideBall()
@@ -170,14 +193,15 @@ class OverlayService : Service(), ModuleHost {
                     )
                 }
             }
-            val p = lp((336 * d).toInt(), (448 * d).toInt(),
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
+            val p = sec(lp((336 * d).toInt(), (448 * d).toInt(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL))
             p.x = 24; p.y = 160
             wm.addView(host, p)
             panel = host
             panelParams = p
             lastPanelError = ""
             runCatching { java.io.File(filesDir, "panel.txt").delete() }
+            if (recording && streamerOn) host.visibility = View.GONE
             handler.postDelayed({ if (panel === host) runCatching { wm.updateViewLayout(host, p) } }, 120)
         } catch (t: Throwable) {
             android.util.Log.e("syssvc", "panel show failed", t)
@@ -212,8 +236,8 @@ class OverlayService : Service(), ModuleHost {
         val d = resources.displayMetrics.density
         val host = OverlayComposeHost(this)
         host.attach { dev.syssvc.ui.theme.SyssvcTheme { BallScreen(alpha) } }
-        val p = lp((48 * d).toInt(), (48 * d).toInt(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
+        val p = sec(lp((48 * d).toInt(), (48 * d).toInt(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL))
         p.x = 16; p.y = 420
         var dx = 0; var dy = 0; var moved = false
         host.setOnTouchListener { v, ev ->
@@ -242,8 +266,8 @@ class OverlayService : Service(), ModuleHost {
         extra?.let { it.destroy(); runCatching { wm.removeView(it) } }
         val host = OverlayComposeHost(this)
         host.attach { dev.syssvc.ui.theme.SyssvcTheme { ProfileIoSheet { closeExtra() } } }
-        val p = lp((resources.displayMetrics.widthPixels * .9f).toInt(), (420 * resources.displayMetrics.density).toInt(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
+        val p = sec(lp((resources.displayMetrics.widthPixels * .9f).toInt(), (420 * resources.displayMetrics.density).toInt(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL))
         p.x = (resources.displayMetrics.widthPixels * .05f).toInt(); p.y = 140
         addExtra(host, p)
     }
@@ -258,8 +282,8 @@ class OverlayService : Service(), ModuleHost {
                 })
             }
         }
-        addExtra(host, lp(-1, -1,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL))
+        addExtra(host, sec(lp(-1, -1,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)))
     }
 
     private fun addExtra(host: OverlayComposeHost, p: WindowManager.LayoutParams) {
@@ -284,8 +308,8 @@ class OverlayService : Service(), ModuleHost {
             replayTap = { x, y -> KeyAccessibilityService.instance?.tap(x, y) }
         }
         try {
-            wm.addView(t, lp(-1, -1,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL))
+            wm.addView(t, sec(lp(-1, -1,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)))
             tapLayer = t
         } catch (e: Throwable) {
             android.util.Log.e("syssvc", "tap layer add failed", e)
@@ -294,6 +318,113 @@ class OverlayService : Service(), ModuleHost {
 
     fun setTapLayer(on: Boolean) {
         if (on) attachTapLayer() else tapLayer?.let { runCatching { wm.removeView(it) } }.also { tapLayer = null }
+    }
+
+    /* ------------------------------------------------------ touch hotspots */
+
+    /** Rebuild every hotspot window from the active profile. */
+    fun rebuildZones() {
+        clearZones()
+        val e = engine ?: return
+        val dm = resources.displayMetrics
+        e.zones().forEachIndexed { i, z ->
+            if (!z.enabled) return@forEachIndexed
+            val v = TouchZoneView(this)
+            v.fingers = z.fingers.coerceIn(1, 5)
+            v.taps = z.taps.coerceIn(1, 5)
+            v.caption = e.actionLabel(z.action)
+            v.onFire = { runCatching { e.fireZone(i) } }
+
+            val size = (z.size.coerceIn(56, 220) * dm.density).toInt()
+            val p = sec(lp(size, size,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL))
+            p.x = (z.x * dm.widthPixels).toInt().coerceIn(0, (dm.widthPixels - size).coerceAtLeast(0))
+            p.y = (z.y * dm.heightPixels).toInt().coerceIn(0, (dm.heightPixels - size).coerceAtLeast(0))
+
+            v.onDrag = { dx, dy ->
+                p.x += dx.toInt(); p.y += dy.toInt()
+                runCatching { wm.updateViewLayout(v, p) }
+            }
+            v.onDragEnd = {
+                e.moveZone(i, p.x.toFloat() / dm.widthPixels, p.y.toFloat() / dm.heightPixels)
+            }
+            try {
+                wm.addView(v, p)
+                zoneWin.add(ZoneWin(v, p))
+            } catch (t: Throwable) {
+                android.util.Log.e("syssvc", "zone add failed", t)
+            }
+        }
+    }
+
+    private fun clearZones() {
+        zoneWin.forEach { runCatching { wm.removeView(it.view) } }
+        zoneWin.clear()
+    }
+
+    /* --------------------------------------------------------- streamer */
+
+    fun applyStreamer(on: Boolean) {
+        streamerOn = on
+        if (on) hookRecording()
+        else { recording = false; handler.removeCallbacks(shotShow) }
+        refreshSecure()
+        runCatching { vanish(on && recording) }
+    }
+
+    private fun refreshSecure() {
+        listOfNotNull(panel, ball, extra).forEach { setSecure(it, streamerOn) }
+        zoneWin.forEach { setSecure(it.view, streamerOn) }
+    }
+
+    private fun setSecure(v: View, on: Boolean) {
+        val p = v.layoutParams as? WindowManager.LayoutParams ?: return
+        val f = if (on) p.flags or WindowManager.LayoutParams.FLAG_SECURE
+        else p.flags and WindowManager.LayoutParams.FLAG_SECURE.inv()
+        if (p.flags != f) {
+            p.flags = f
+            runCatching { wm.updateViewLayout(v, p) }
+        }
+    }
+
+    /** Hide every overlay window without tearing it down (fast, reversible). */
+    private fun vanish(on: Boolean) {
+        val vis = if (on) View.GONE else View.VISIBLE
+        listOfNotNull(panel, ball, extra).forEach { if (it.visibility != vis) it.visibility = vis }
+        zoneWin.forEach { if (it.view.visibility != vis) it.view.visibility = vis }
+    }
+
+    /**
+     * Android 14+: WindowManager tells us when a screen recorder is running.
+     * While one is, the overlay is fully hidden, so a recording shows pure game
+     * instead of a black FLAG_SECURE box. Reflection: API 34 only.
+     */
+    private fun hookRecording() {
+        if (recHooked || Build.VERSION.SDK_INT < 34) return
+        runCatching {
+            val consumerCls = Class.forName("java.util.function.Consumer")
+            val m = WindowManager::class.java.getMethod(
+                "addScreenRecordingCallback", java.util.concurrent.Executor::class.java, consumerCls)
+            val c = java.util.function.Consumer<Int> { n -> handler.post { onRecording((n ?: 0) > 0) } }
+            m.invoke(wm, java.util.concurrent.Executor { r -> handler.post(r) }, c)
+            recHooked = true
+        }.onFailure { android.util.Log.w("syssvc", "rec hook: " + it.message) }
+    }
+
+    private fun onRecording(on: Boolean) {
+        recording = on
+        if (!streamerOn) return
+        runCatching { vanish(on) }
+    }
+
+    /** Screenshot combo (power + vol-down) seen: blank the overlay for a beat, then bring it back. */
+    fun hideForShot() {
+        if (!streamerOn) return
+        handler.post {
+            handler.removeCallbacks(shotShow)
+            runCatching { vanish(true) }
+            handler.postDelayed(shotShow, 1100)
+        }
     }
 
     override fun toggle(id: String) = engine?.toggle(id) ?: Unit
@@ -306,6 +437,7 @@ class OverlayService : Service(), ModuleHost {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         hidePanel(); hideBall(); closeExtra()
+        clearZones()
         tapLayer?.let { runCatching { wm.removeView(it) } }
         backend.release(); instance = null
         super.onDestroy()

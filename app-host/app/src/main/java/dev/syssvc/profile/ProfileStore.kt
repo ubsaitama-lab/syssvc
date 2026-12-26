@@ -7,6 +7,7 @@ import dev.syssvc.Trigger
 
 object ProfileStore {
     const val DEFAULT = "default"
+    const val STORE_VERSION = 2
     val KNOWN = mapOf(
         "com.dts.freefireth" to "Free Fire",
         "com.dts.freefiremax" to "Free Fire MAX"
@@ -19,15 +20,21 @@ object ProfileStore {
     fun init(c: Context) {
         sp = c.getSharedPreferences("syssvc_profiles", Context.MODE_PRIVATE)
         val json = sp.getString("profiles", null)
-        cache = if (json == null) mutableMapOf() else gson.fromJson(
-            json, object : TypeToken<MutableMap<String, Profile>>() {}.type
-        )
-        cache.getOrPut(DEFAULT) { Profile(DEFAULT, "Default", defaultKeymap()) }
-        KNOWN.forEach { (pkg, label) -> cache.getOrPut(pkg) { Profile(pkg, label, defaultKeymap()) } }
+        cache = if (json == null) mutableMapOf() else runCatching {
+            gson.fromJson(json, object : TypeToken<MutableMap<String, Profile>>() {}.type)
+        }.getOrNull() ?: mutableMapOf()
+        cache.getOrPut(DEFAULT) { Profile(DEFAULT, "Default") }
+        KNOWN.forEach { (pkg, label) -> cache.getOrPut(pkg) { Profile(pkg, label) } }
+
+        if (sp.getInt("ver", 1) < STORE_VERSION) {
+            /* v2: no preset keymap, the user records every binding himself */
+            cache.values.forEach { it.keymap = mutableMapOf(); it.zoneList() }
+            sp.edit().putInt("ver", STORE_VERSION).apply()
+        }
         persist()
     }
 
-    fun get(id: String): Profile = cache.getOrPut(id) { Profile(id, KNOWN[id] ?: id, defaultKeymap()) }
+    fun get(id: String): Profile = cache.getOrPut(id) { Profile(id, KNOWN[id] ?: id) }
 
     fun forPackage(pkg: String?): Profile = get(if (pkg != null && KNOWN.containsKey(pkg)) pkg else DEFAULT)
 
@@ -35,7 +42,9 @@ object ProfileStore {
 
     fun reset(id: String) {
         val p = get(id)
-        p.keymap = defaultKeymap(); p.states.clear(); p.values.clear(); p.choices.clear()
+        p.keymap = mutableMapOf()
+        p.zones = mutableListOf()
+        p.states.clear(); p.values.clear(); p.choices.clear()
         persist()
     }
 
@@ -46,7 +55,7 @@ object ProfileStore {
             gson.fromJson(json, object : TypeToken<MutableMap<String, Profile>>() {}.type)
         if (parsed.isEmpty()) return false
         cache = parsed
-        cache.getOrPut(DEFAULT) { Profile(DEFAULT, "Default", defaultKeymap()) }
+        cache.getOrPut(DEFAULT) { Profile(DEFAULT, "Default") }
         persist()
         true
     }.getOrDefault(false)
@@ -60,15 +69,4 @@ object ProfileStore {
         persist()
         true
     }.getOrDefault(false)
-
-    private fun defaultKeymap(): MutableMap<String, Trigger> = mutableMapOf(
-        "TOGGLE_OVERLAY" to Trigger(Trigger.Kind.TAP, "2"),
-        "PANIC" to Trigger(Trigger.Kind.TAP, "3"),
-        "esp.boxes" to Trigger(Trigger.Kind.TAP, "4"),
-        "aim.master" to Trigger(Trigger.Kind.HW, "VOL+"),
-        "move.fly" to Trigger(Trigger.Kind.HW, "VOL-"),
-        "STREAMER" to Trigger(Trigger.Kind.HW, "PWR"),
-        "wpn.recoil" to Trigger(Trigger.Kind.KEY, "F2"),
-        "move.teleport" to Trigger(Trigger.Kind.KEY, "T")
-    )
 }

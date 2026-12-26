@@ -8,7 +8,9 @@ import android.content.Intent
 import android.graphics.Path
 import android.os.SystemClock
 import android.util.Log
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 
@@ -42,6 +44,15 @@ class KeyAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** Set while the keymap screen waits for the next key press; cleared on first hit. */
+    var captureSink: ((Trigger) -> Unit)? = null
+
+    private var lastCode = -1
+    private var lastAt = 0L
+    private var streak = 1
+    private var lastPwr = 0L
+    private var lastVolDn = 0L
+
     override fun onCreate() {
         super.onCreate()
         try {
@@ -73,6 +84,12 @@ class KeyAccessibilityService : AccessibilityService() {
             AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         i.notificationTimeout = 100
         runCatching { serviceInfo = i }.onFailure { Log.e(TAG, "serviceInfo set", it) }
+        /* Android 14 added mouse motion events for accessibility services (API 34, so reflection). */
+        runCatching {
+            val m = i.javaClass.getMethod("setMotionEventSources", java.lang.Integer.TYPE)
+            m.invoke(i, InputDevice.SOURCE_MOUSE)
+            serviceInfo = i
+        }
     }
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
@@ -91,22 +108,72 @@ class KeyAccessibilityService : AccessibilityService() {
         if (instance === this) instance = null
     }
 
-    /** Returning false = observe only, so the system still handles the volume step. */
+    /**
+     * Every hardware key comes through here: volume, power, keyboard, gamepad.
+     * Returning false keeps the event for the system, so one tap on a bound
+     * volume key still changes the volume; a hold (repeatCount > 0) is not a tap.
+     */
     override fun onKeyEvent(event: KeyEvent): Boolean {
         try {
             beat()
-            val svc = OverlayService.instance ?: return false
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                when (event.keyCode) {
-                    KeyEvent.KEYCODE_VOLUME_UP -> svc.engine?.dispatch(Trigger.Kind.HW, "VOL+")
-                    KeyEvent.KEYCODE_VOLUME_DOWN -> svc.engine?.dispatch(Trigger.Kind.HW, "VOL-")
-                    KeyEvent.KEYCODE_POWER -> svc.engine?.dispatch(Trigger.Kind.HW, "PWR")
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                val now = SystemClock.uptimeMillis()
+                val code = event.keyCode
+
+                if (code == lastCode && now - lastAt < 800L) streak++ else streak = 1
+                lastCode = code
+                lastAt = now
+
+                /* screenshot combo (power + vol-down): blank the overlay for a beat */
+                if (code == KeyEvent.KEYCODE_POWER) {
+                    lastPwr = now
+                    if (now - lastVolDn < 650L) OverlayService.instance?.hideForShot()
                 }
+                if (code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+                    lastVolDn = now
+                    if (now - lastPwr < 650L) OverlayService.instance?.hideForShot()
+                }
+
+                val name = KeyCodes.name(code)
+                val sink = captureSink
+                if (sink != null) {
+                    captureSink = null
+                    runCatching { sink(Trigger(Trigger.Kind.HW, name, streak)) }
+                    return true
+                }
+                OverlayService.instance?.engine?.dispatch(Trigger.Kind.HW, name, streak)
             }
             return !Prefs.volumePassthrough
         } catch (t: Throwable) {
             Log.e(TAG, "key event failed", t)
             return false
+        }
+    }
+
+    /** Mouse buttons (API 34+, only because applyFlags() asked for mouse events). */
+    override fun onMotionEvent(event: MotionEvent) {
+        try {
+            beat()
+            if (event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS) {
+                val st = event.buttonState
+                val name = when {
+                    st and MotionEvent.BUTTON_PRIMARY != 0 -> "M1"
+                    st and MotionEvent.BUTTON_SECONDARY != 0 -> "M2"
+                    st and MotionEvent.BUTTON_TERTIARY != 0 -> "M3"
+                    st and MotionEvent.BUTTON_BACK != 0 -> "M4"
+                    st and MotionEvent.BUTTON_FORWARD != 0 -> "M5"
+                    else -> null
+                } ?: return
+                val sink = captureSink
+                if (sink != null) {
+                    captureSink = null
+                    runCatching { sink(Trigger(Trigger.Kind.HW, name, 1)) }
+                    return
+                }
+                OverlayService.instance?.engine?.dispatch(Trigger.Kind.HW, name, 1)
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "motion event failed", t)
         }
     }
 
