@@ -383,8 +383,9 @@ class OverlayService : Service(), ModuleHost {
         if (Build.VERSION.SDK_INT < 29) return false
         val am = getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return false
         val cfgs = am.activeRecordingConfigurations ?: return false
-        val me = android.os.Process.myUid()
-        return cfgs.any { c -> c.clientUid != me && c.clientAudioSource == 8 /* REMOTE_SUBMIX */ }
+        // getClientUid() is hidden on some SDKs; this app never records audio itself,
+        // so any active REMOTE_SUBMIX capture belongs to another app.
+        return cfgs.any { c -> c.clientAudioSource == 8 /* REMOTE_SUBMIX */ }
     }
 
     /**
