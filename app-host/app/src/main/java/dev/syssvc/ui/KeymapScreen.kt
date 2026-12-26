@@ -25,7 +25,12 @@ import dev.syssvc.ui.theme.Accent
 import dev.syssvc.ui.theme.Warn
 
 @Composable
-fun KeymapScreen(engine: KeymapEngine, onListen: (String) -> Unit) {
+fun KeymapScreen(
+    engine: KeymapEngine,
+    onListen: (String) -> Unit,
+    rev: Int = 0,
+    onChanged: () -> Unit = {}
+) {
     var taps by remember { mutableIntStateOf(0) }
     var last by remember { mutableStateOf("—") }
 
@@ -47,30 +52,48 @@ fun KeymapScreen(engine: KeymapEngine, onListen: (String) -> Unit) {
                         .background(Color(0xB31E180A), RoundedCornerShape(6.dp))
                         .border(1.dp, Warn.copy(alpha = .45f), RoundedCornerShape(6.dp))
                         .padding(vertical = 7.dp)
-                        .pointerInput(hw) { detectTapGestures { engine.dispatch(Trigger.Kind.HW, hw) } })
+                        .pointerInput(hw) {
+                            detectTapGestures {
+                                runCatching { engine.dispatch(Trigger.Kind.HW, hw) }
+                                onChanged()
+                            }
+                        })
             }
         }
         Text("A11Y: volume/power need the key-filter flag. Returning false keeps volume working.",
             color = Color(0xFF5F8FB5), fontSize = 8.sp, modifier = Modifier.padding(12.dp, 6.dp))
 
-        Group("TOUCH GESTURES", listOf("TOGGLE_OVERLAY", "PANIC", "esp.boxes"), engine, onListen)
-        Group("HARDWARE BUTTONS", listOf("aim.master", "move.fly", "STREAMER"), engine, onListen)
-        Group("DEVICE · KEYBOARD / MOUSE", listOf("wpn.recoil", "move.teleport"), engine, onListen)
+        Group("TOUCH GESTURES", listOf("TOGGLE_OVERLAY", "PANIC", "esp.boxes"), engine, onListen, rev, onChanged)
+        Group("HARDWARE BUTTONS", listOf("aim.master", "move.fly", "STREAMER"), engine, onListen, rev, onChanged)
+        Group("DEVICE · KEYBOARD / MOUSE", listOf("wpn.recoil", "move.teleport"), engine, onListen, rev, onChanged)
 
         Text("RESET KEYMAP", color = Color(0xFF8FD0F5), fontSize = 9.sp, fontFamily = FontFamily.Monospace,
-            modifier = Modifier.padding(12.dp, 8.dp).pointerInput(Unit) { detectTapGestures { engine.resetProfile() } })
+            modifier = Modifier.padding(12.dp, 8.dp).pointerInput(Unit) {
+                detectTapGestures {
+                    runCatching { engine.resetProfile() }
+                    onChanged()
+                }
+            })
     }
 }
 
 @Composable
-private fun Group(title: String, actions: List<String>, engine: KeymapEngine, onListen: (String) -> Unit) {
+private fun Group(
+    title: String,
+    actions: List<String>,
+    engine: KeymapEngine,
+    onListen: (String) -> Unit,
+    rev: Int,
+    onChanged: () -> Unit
+) {
     Text(title, color = Color(0xFF5F8FB5), fontSize = 8.sp, fontFamily = FontFamily.Monospace,
         modifier = Modifier.padding(12.dp, 8.dp, 12.dp, 3.dp))
     actions.forEach { a ->
+        val binding = remember(a, rev) { engine.profile.keymap[a]?.label() ?: "UNSET" }
         Row(Modifier.fillMaxWidth().padding(12.dp, 5.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(LABEL[a] ?: a, color = Color(0xFFA8C8E2), fontSize = 10.5.sp, fontFamily = FontFamily.Monospace,
                 modifier = Modifier.weight(1f))
-            Text(engine.profile.keymap[a]?.label() ?: "UNSET", color = Color(0xFFCFE9FF), fontSize = 9.sp,
+            Text(binding, color = Color(0xFFCFE9FF), fontSize = 9.sp,
                 fontFamily = FontFamily.Monospace,
                 modifier = Modifier.border(1.dp, Accent.copy(alpha = .4f), RoundedCornerShape(5.dp))
                     .padding(8.dp, 3.dp)

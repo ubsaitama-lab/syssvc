@@ -23,7 +23,7 @@ import dev.syssvc.ui.theme.Accent
 import dev.syssvc.ui.theme.Ok
 
 @Composable
-fun ProfileBar(profile: Profile, engine: KeymapEngine) {
+fun ProfileBar(profile: Profile, engine: KeymapEngine, onPick: () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
         .padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("PROFILE", color = Color(0xFF5F8FB5), fontSize = 8.sp, fontFamily = FontFamily.Monospace,
@@ -37,7 +37,7 @@ fun ProfileBar(profile: Profile, engine: KeymapEngine) {
                     .background(if (active) Ok else Color.Transparent, RoundedCornerShape(5.dp))
                     .border(1.dp, if (active) Ok else Accent.copy(alpha = .3f), RoundedCornerShape(5.dp))
                     .padding(7.dp, 3.dp)
-                    .pointerInput(id) { detectTapGestures { engine.useProfile(p) } })
+                    .pointerInput(id) { detectTapGestures { engine.useProfile(p); onPick() } })
         }
     }
 }

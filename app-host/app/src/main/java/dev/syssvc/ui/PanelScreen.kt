@@ -1,16 +1,12 @@
 package dev.syssvc.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,11 +35,7 @@ import dev.syssvc.module.ModuleSpec
 import dev.syssvc.module.Section
 import dev.syssvc.profile.Profile
 import dev.syssvc.ui.theme.*
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /* ---- hacker palette: neon green on wet asphalt ---- */
 private val Ne = Color(0xFF3BFF8B)
@@ -52,18 +44,12 @@ private val NeLine = Color(0x663BFF8B)
 private val PanelCard = Color(0xB30A1210)
 private val PanelGround = Color(0xEE05080A)
 
-private val panelScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-
-@OptIn(ExperimentalFoundationApi::class)
-private fun jumpTo(pager: PagerState, i: Int) {
-    panelScope.launch { pager.animateScrollToPage(i) }
-}
-
 /**
- * The floating menu. Digital rain runs underneath the whole panel; every
- * registry row, profile chip, keymap page and header control stays wired.
+ * The floating menu. Digital rain runs underneath the whole panel; sections are
+ * switched with a plain index (no pager, no animation scope) so a tap can never
+ * throw. Every row re-reads the engine whenever `rev` is bumped, which is what
+ * makes a toggle flip on the spot.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PanelScreen(
     engine: KeymapEngine,
@@ -77,12 +63,13 @@ fun PanelScreen(
     onListen: (String) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    var tick by remember { mutableIntStateOf(0) }
+    var page by remember { mutableIntStateOf(0) }
+    val rev = remember { mutableIntStateOf(0) }
     var bound by remember { mutableStateOf(false) }
-    val sections = Section.entries
-    val pager = rememberPagerState { sections.size }
+    val sections: List<Section> = Section.entries
+    val idx = page.coerceIn(0, sections.size - 1)
+    val current = sections[idx]
 
-    LaunchedEffect(tick, profile.id) { }
     LaunchedEffect(Unit) {
         while (true) {
             bound = runCatching { link() }.getOrDefault(false)
@@ -104,19 +91,16 @@ fun PanelScreen(
         ) {
             Header(onGear, onStreamer, onHide, onBall)
             Box(Modifier.fillMaxWidth().height(1.dp).background(NeLine))
-            ProfileBar(profile, engine)
+            ProfileBar(engine.profile, engine) { rev.intValue = rev.intValue + 1 }
             FilterField(query) { query = it }
-            SectionRail(sections, pager)
-            HorizontalPager(
-                state = pager,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                pageSpacing = 6.dp
-            ) { index ->
-                val sec = sections[index]
-                if (sec == Section.KEYMAPPING) {
-                    KeymapScreen(engine, onListen)
-                } else {
-                    ModulePage(sec, query, engine) { tick++ }
+            SectionRail(sections, idx) { page = it }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                key(current) {
+                    if (current == Section.KEYMAPPING) {
+                        KeymapPage(engine, onListen, rev)
+                    } else {
+                        ModulePage(current, query, engine, rev)
+                    }
                 }
             }
             Footer(bound)
@@ -126,7 +110,7 @@ fun PanelScreen(
 
 /* ------------------------------------------------------------------ rain */
 
-/** Neon green glyph rain. Fixed grid, bright head, fading tail, per-frame flicker. */
+/** Neon green glyph rain. Fixed grid, bright head, fading tail, ~24 fps. */
 @Composable
 private fun MatrixRain(modifier: Modifier = Modifier) {
     val glyphs = remember {
@@ -154,20 +138,25 @@ private fun MatrixRain(modifier: Modifier = Modifier) {
     }
 
     LaunchedEffect(Unit) {
+        var last = 0L
         while (true) {
-            androidx.compose.runtime.withFrameNanos {
-                val hh = h
-                if (heads.isNotEmpty() && hh > 0f) {
-                    for (i in heads.indices) {
-                        heads[i] += speeds[i]
-                        if (heads[i] > hh + 220f) {
-                            heads[i] = -rnd.nextFloat() * hh * 0.7f
-                            speeds[i] = 4f + rnd.nextFloat() * 8f
-                        }
+            val now = withFrameNanos { it }
+            if (now - last < 36_000_000L) continue
+            last = now
+            val hh = h
+            val cur = heads
+            if (cur.isNotEmpty() && hh > 0f) {
+                val sp = speeds
+                for (i in cur.indices) {
+                    cur[i] += sp[i]
+                    if (cur[i] > hh + 220f) {
+                        cur[i] = -rnd.nextFloat() * hh * 0.7f
+                        sp[i] = 4f + rnd.nextFloat() * 8f
                     }
                 }
-                frame++
+                heads = cur
             }
+            frame++
         }
     }
 
@@ -245,7 +234,13 @@ private fun Chip(t: String, tap: () -> Unit) {
 /* ------------------------------------------------------------ page body */
 
 @Composable
-private fun ModulePage(sec: Section, query: String, engine: KeymapEngine, onChange: () -> Unit) {
+private fun KeymapPage(engine: KeymapEngine, onListen: (String) -> Unit, rev: MutableIntState) {
+    KeymapScreen(engine, onListen, rev.intValue) { rev.intValue = rev.intValue + 1 }
+}
+
+@Composable
+private fun ModulePage(sec: Section, query: String, engine: KeymapEngine, rev: MutableIntState) {
+    val rv = rev.intValue
     val rows = ModuleRegistry.inSection(sec)
         .filter { query.isEmpty() || it.label.contains(query, true) }
     Column(
@@ -264,7 +259,7 @@ private fun ModulePage(sec: Section, query: String, engine: KeymapEngine, onChan
                     .border(1.dp, NeLine.copy(alpha = .5f), RoundedCornerShape(RSm))
             ) {
                 rows.forEach { spec ->
-                    ModuleRow(spec, engine, onChange)
+                    ModuleRow(spec, engine, rv) { rev.intValue = rev.intValue + 1 }
                     Box(Modifier.fillMaxWidth().padding(start = 10.dp).height(1.dp).background(Color(0x2E3BFF8B)))
                 }
             }
@@ -285,7 +280,12 @@ private fun SectionHeader(title: String, count: Int) {
 }
 
 @Composable
-private fun ModuleRow(spec: ModuleSpec, engine: KeymapEngine, onChange: () -> Unit) {
+private fun ModuleRow(spec: ModuleSpec, engine: KeymapEngine, rev: Int, onChange: () -> Unit) {
+    /* rev is the refresh key: it changes on every toggle/slider move, so the row
+       re-reads the engine instead of showing what it saw when the panel opened. */
+    val on = remember(spec.id, rev) { engine.isOn(spec.id) }
+    val value = remember(spec.id, rev) { engine.valueOf(spec.id) }
+    val choice = remember(spec.id, rev) { engine.choiceOf(spec.id) }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -296,12 +296,19 @@ private fun ModuleRow(spec: ModuleSpec, engine: KeymapEngine, onChange: () -> Un
         )
         Spacer(Modifier.width(5.dp))
         when (spec.kind) {
-            ModuleSpec.Kind.TOGGLE -> SwitchDot(engine.isOn(spec.id)) { engine.toggle(spec.id); onChange() }
-            ModuleSpec.Kind.SLIDER -> ValueSlider(engine.valueOf(spec.id), spec.min, spec.max) {
+            ModuleSpec.Kind.TOGGLE -> SwitchDot(on) { engine.toggle(spec.id); onChange() }
+            ModuleSpec.Kind.SLIDER -> ValueSlider(value, spec.min, spec.max) {
                 engine.setValue(spec.id, it); onChange()
             }
-            ModuleSpec.Kind.CHOICE -> Pill(spec.options[engine.choiceOf(spec.id) % spec.options.size]) {
-                engine.setChoice(spec.id, (engine.choiceOf(spec.id) + 1) % spec.options.size); onChange()
+            ModuleSpec.Kind.CHOICE -> {
+                val opts = spec.options
+                val label = if (opts.isEmpty()) "—" else opts[choice % opts.size]
+                Pill(label) {
+                    if (opts.isNotEmpty()) {
+                        engine.setChoice(spec.id, (choice + 1) % opts.size)
+                        onChange()
+                    }
+                }
             }
             ModuleSpec.Kind.ACTION -> Pill("RUN") { engine.run(spec); onChange() }
         }
@@ -326,9 +333,11 @@ private fun SwitchDot(on: Boolean, tap: () -> Unit) {
 
 @Composable
 private fun ValueSlider(v: Int, min: Int, max: Int, set: (Int) -> Unit) {
+    val lo = minOf(min, max)
+    val hi = maxOf(maxOf(min, max), lo + 1)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Slider(
-            value = v.toFloat(), valueRange = min.toFloat()..max.toFloat(),
+            value = v.coerceIn(lo, hi).toFloat(), valueRange = lo.toFloat()..hi.toFloat(),
             onValueChange = { set(it.toInt()) }, modifier = Modifier.width(84.dp)
         )
         Text(
@@ -370,22 +379,21 @@ private fun FilterField(v: String, set: (String) -> Unit) {
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SectionRail(sections: List<Section>, pager: PagerState) {
+private fun SectionRail(sections: List<Section>, active: Int, pick: (Int) -> Unit) {
     LazyRow(
         Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
     ) {
         items(sections.size) { i ->
-            val active = i == pager.currentPage
+            val on = i == active
             Text(
                 sections[i].title, fontSize = 8.sp, fontFamily = FontFamily.Monospace,
-                color = if (active) Color(0xFF05100A) else NeDim,
+                color = if (on) Color(0xFF05100A) else NeDim,
                 modifier = Modifier.padding(end = 4.dp)
-                    .background(if (active) Ne else Color(0x33060F0A), RoundedCornerShape(5.dp))
-                    .border(1.dp, if (active) Ne else NeLine, RoundedCornerShape(5.dp))
-                    .pointerInput(i) { detectTapGestures { jumpTo(pager, i) } }
+                    .background(if (on) Ne else Color(0x33060F0A), RoundedCornerShape(5.dp))
+                    .border(1.dp, if (on) Ne else NeLine, RoundedCornerShape(5.dp))
+                    .pointerInput(i) { detectTapGestures { pick(i) } }
                     .padding(horizontal = 7.dp, vertical = 4.dp)
             )
         }
