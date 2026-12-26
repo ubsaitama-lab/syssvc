@@ -92,6 +92,10 @@ class MainActivity : AppCompatActivity() {
                 val head = cf.readText().lineSequence().take(4).joinToString(" ").take(180)
                 statusText = statusText + " · LAST " + head
             }
+            val pf = java.io.File(filesDir, "panel.txt")
+            if (pf.exists()) {
+                statusText = statusText + " · PANEL " + pf.readText().take(120)
+            }
         } catch (t: Throwable) {
             Log.e("syssvc", "resume failed", t)
         }
@@ -117,20 +121,42 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    fun activate() {
+    /** INJECT MODULE — start the overlay service and put the floating menu on screen. */
+    fun injectModule() {
         try {
             if (!Settings.canDrawOverlays(this)) {
                 statusText = "Grant 'Display over other apps' first"
+                launch(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName))
                 return
             }
-            val pkg = GameWatcher.isGameRunning(this)
-            if (pkg != null) GameWatcher.launch(this, pkg)
-            startForegroundService(Intent(this, OverlayService::class.java))
-            statusText = if (pkg != null) "Starting over $pkg" else "Starting panel"
-            moveTaskToBack(true)
+            startForegroundService(
+                Intent(this, OverlayService::class.java).setAction(OverlayService.ACTION_SHOW_PANEL)
+            )
+            statusText = "Module injected — floating menu up"
         } catch (t: Throwable) {
-            Log.e("syssvc", "overlay start failed", t)
-            statusText = "Overlay failed: " + (t.message ?: t.javaClass.simpleName)
+            Log.e("syssvc", "inject failed", t)
+            statusText = "Inject failed: " + (t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    /** LAUNCH FREE FIRE — bring the overlay up (menu + keymap), then open the game on top. */
+    fun launchGame() {
+        try {
+            if (!Settings.canDrawOverlays(this)) {
+                statusText = "Grant 'Display over other apps' first"
+                launch(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName))
+                return
+            }
+            startForegroundService(
+                Intent(this, OverlayService::class.java).setAction(OverlayService.ACTION_SHOW_PANEL)
+            )
+            val ok = GameWatcher.launch(this, "com.dts.freefireth") ||
+                GameWatcher.launch(this, "com.dts.freefiremax")
+            statusText = if (ok) "Free Fire up — panel + keys live" else "Free Fire not installed"
+            if (ok) moveTaskToBack(true)
+        } catch (t: Throwable) {
+            Log.e("syssvc", "launch game failed", t)
+            statusText = "Launch failed: " + (t.message ?: t.javaClass.simpleName)
         }
     }
 }
@@ -263,7 +289,7 @@ private fun buildCards(a: MainActivity): List<List<SRow>> {
     )
 
     val panel = listOf(
-        SRow("Floating panel", R.drawable.ic_row_sun, TBlue) { a.activate() },
+        SRow("Floating panel", R.drawable.ic_row_sun, TBlue) { a.injectModule() },
         SRow("Display over other apps", R.drawable.ic_row_globe, TBlue) {
             a.launch(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg)
         },
@@ -417,11 +443,9 @@ private fun Console(a: MainActivity) {
             Text("SESSION", color = DDim, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                 letterSpacing = 1.2.sp)
             Spacer(Modifier.height(14.dp))
-            FillButton("OPEN FLOATING PANEL") { a.activate() }
+            FillButton("INJECT MODULE") { a.injectModule() }
             Spacer(Modifier.height(10.dp))
-            FillButton("DISPLAY OVER OTHER APPS") {
-                a.launch(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + a.packageName))
-            }
+            FillButton("LAUNCH FREE FIRE") { a.launchGame() }
         }
         Spacer(Modifier.height(14.dp))
 

@@ -26,6 +26,9 @@ class OverlayService : Service(), ModuleHost {
     companion object {
         var instance: OverlayService? = null
         const val CH = "overlay"
+        const val ACTION_SHOW_PANEL = "dev.syssvc.action.SHOW_PANEL"
+        const val ACTION_HIDE_PANEL = "dev.syssvc.action.HIDE_PANEL"
+        @Volatile var lastPanelError: String = ""
     }
 
     private lateinit var wm: WindowManager
@@ -118,6 +121,12 @@ class OverlayService : Service(), ModuleHost {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         runCatching { startForegroundCompat() }
             .onFailure { android.util.Log.e("syssvc", "onStartCommand foreground", it) }
+        if (intent?.action == ACTION_HIDE_PANEL) {
+            handler.post { runCatching { hidePanel() } }
+        } else {
+            // Every start (INJECT MODULE, LAUNCH FREE FIRE, sticky restart) puts the menu up.
+            handler.post { runCatching { showPanel() } }
+        }
         return START_STICKY
     }
 
@@ -136,8 +145,12 @@ class OverlayService : Service(), ModuleHost {
         try {
             hideBall()
             if (panel != null) return
-            val e = engine ?: run { toast("Engine not ready"); return }
+            val e = engine ?: run {
+                lastPanelError = "Engine not ready"
+                toast("Engine not ready"); return
+            }
             if (!runCatching { android.provider.Settings.canDrawOverlays(this) }.getOrDefault(false)) {
+                lastPanelError = "Display over other apps is off"
                 toast("Display over other apps is off"); return
             }
             val d = resources.displayMetrics.density
@@ -163,10 +176,17 @@ class OverlayService : Service(), ModuleHost {
             wm.addView(host, p)
             panel = host
             panelParams = p
+            lastPanelError = ""
+            runCatching { java.io.File(filesDir, "panel.txt").delete() }
             handler.postDelayed({ if (panel === host) runCatching { wm.updateViewLayout(host, p) } }, 120)
         } catch (t: Throwable) {
             android.util.Log.e("syssvc", "panel show failed", t)
-            toast("Panel: " + (t.message ?: t.javaClass.simpleName).take(60))
+            val m = (t.message ?: t.javaClass.simpleName)
+            lastPanelError = t.javaClass.simpleName + ": " + m
+            runCatching {
+                java.io.File(filesDir, "panel.txt").writeText(t.javaClass.name + ": " + m)
+            }
+            toast("Panel: " + m.take(60))
         }
     }
 
