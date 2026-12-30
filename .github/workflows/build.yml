@@ -23,24 +23,24 @@ jobs:
           SM=$(ls $ANDROID_HOME/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
           echo "sdkmanager: $SM"
           yes | "$SM" --licenses > /dev/null 2>&1 || true
-          "$SM" "platform-tools" "platforms;android-35" "build-tools;35.0.0" > /dev/null 2>&1 || true
-      - name: Build APKs
+          "$SM" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.0.12077973" > /dev/null 2>&1 || true
+          echo "ndk:"; ls $ANDROID_HOME/ndk 2>/dev/null || echo none
+      - name: Rust android target
+        run: rustup target add aarch64-linux-android armv7-linux-androideabi 2>/dev/null || true
+      - name: Build APK
         run: |
           set +e
-          echo "== layout =="; ls -1
-          find . -maxdepth 3 -name "settings.gradle*" -print
-          find . -maxdepth 3 -name "build.gradle*" -print
+          cd app-host || exit 1
           echo "== projects =="
-          gradle projects --no-daemon --console=plain 2>&1 | tail -40
-          echo "== :app =="
-          gradle :app:assembleDebug --no-daemon --console=plain 2>&1 | tail -25
-          echo "== :app-host:app =="
-          gradle :app-host:app:assembleDebug --no-daemon --console=plain 2>&1 | tail -25
-          echo "== app-host =="
-          cd app-host && gradle assembleDebug --no-daemon --console=plain 2>&1 | tail -25; cd ..
-          echo "== app-host/app =="
-          cd app-host/app && gradle assembleDebug --no-daemon --console=plain 2>&1 | tail -25; cd ../..
-          echo "== APKs =="
+          gradle projects --no-daemon --console=plain 2>&1 | tail -30
+          echo "== host build =="
+          gradle assembleDebug --no-daemon --console=plain --stacktrace 2>&1 | tail -60
+          echo "== host APKs =="
+          find . -name "*.apk" -print
+          cd ..
+          echo "== app module =="
+          gradle :app:assembleDebug --no-daemon --console=plain 2>&1 | tail -20
+          echo "== all APKs =="
           find . -name "*.apk" -print
       - uses: actions/upload-artifact@v4
         with:
