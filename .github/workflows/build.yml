@@ -26,14 +26,22 @@ jobs:
           "$SM" "platform-tools" "platforms;android-35" "build-tools;35.0.0" > /dev/null 2>&1 || true
       - name: Build APKs
         run: |
-          chmod +x ./gradlew 2>/dev/null || true
-          gradle projects --no-daemon --console=plain || true
-          gradle :app:assembleDebug --no-daemon --stacktrace || true
-          gradle :app-host:app:assembleDebug --no-daemon --stacktrace || true
-          if [ -z "$(find app-host -name '*.apk' -print -quit)" ]; then ( cd app-host && gradle assembleDebug --no-daemon --stacktrace ) || true; fi
-          if [ -z "$(find app-host -name '*.apk' -print -quit)" ]; then ( cd app-host/app && gradle assembleDebug --no-daemon --stacktrace ) || true; fi
-          echo "--- APKs ---"
-          find . -name '*.apk' -print
+          set +e
+          echo "== layout =="; ls -1
+          find . -maxdepth 3 -name "settings.gradle*" -print
+          find . -maxdepth 3 -name "build.gradle*" -print
+          echo "== projects =="
+          gradle projects --no-daemon --console=plain 2>&1 | tail -40
+          echo "== :app =="
+          gradle :app:assembleDebug --no-daemon --console=plain 2>&1 | tail -25
+          echo "== :app-host:app =="
+          gradle :app-host:app:assembleDebug --no-daemon --console=plain 2>&1 | tail -25
+          echo "== app-host =="
+          cd app-host && gradle assembleDebug --no-daemon --console=plain 2>&1 | tail -25; cd ..
+          echo "== app-host/app =="
+          cd app-host/app && gradle assembleDebug --no-daemon --console=plain 2>&1 | tail -25; cd ../..
+          echo "== APKs =="
+          find . -name "*.apk" -print
       - uses: actions/upload-artifact@v4
         with:
           name: apk
