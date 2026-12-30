@@ -75,4 +75,8 @@ constexpr int BONE_NECK = 1;
 constexpr int BONE_CHEST = 2;
 constexpr int BONE_HIPS = 3;
 
+// lobby quit flags — per-build, verify on device
+constexpr uintptr_t MATCH_QUIT_REQUEST    = 0xE8;
+constexpr uintptr_t MATCH_HAS_SENT_QUIT   = 0xF0;
+
 } // namespace off

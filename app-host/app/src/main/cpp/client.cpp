@@ -1,10 +1,10 @@
-+/ / syssvc C-series bypass layers. Always-on from module load, no panel rows.
+// syssvc C-series bypass layers. Always-on from module load, no panel rows.
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <unistd.h>
 #include <sys/types.h>
-#include "../native/mem.hpp"
+#include "mem.hpp"
 
 // C01 — rewrite the module's own maps line name to look like a system lib
 static char g_disguise[] = "/system/lib64/libaudioflinger.so";
