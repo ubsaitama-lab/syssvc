@@ -19,8 +19,8 @@ add_library(syssvc SHARED
     units/misc.cpp
     units/net.cpp
     units/vehicle.cpp
-    bypass/client.cpp
-    bypass/server.cpp
+    client.cpp
+    server.cpp
     guard.c
     force_door.c
 )
