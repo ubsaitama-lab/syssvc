@@ -1,4 +1,0 @@
--keep class dev.syssvc.profile.** { *; }
--keep class dev.syssvc.module.** { *; }
--keep class dev.syssvc.Trigger { *; }
--keepclasseswithmembernames class * { native <methods>; }
