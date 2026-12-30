@@ -15,35 +15,38 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.7"
       - name: SDK components
         run: |
           SM=$(ls $ANDROID_HOME/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
           echo "sdkmanager: $SM"
           yes | "$SM" --licenses > /dev/null 2>&1 || true
-          "$SM" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.0.12077973" > /dev/null 2>&1 || true
-          echo "ndk:"; ls $ANDROID_HOME/ndk 2>/dev/null || echo none
-      - name: Rust android target
-        run: rustup target add aarch64-linux-android armv7-linux-androideabi 2>/dev/null || true
+          "$SM" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.0.12077973" > /dev/null 2>&1 || echo "sdk install failed"
+          ls $ANDROID_HOME/ndk 2>/dev/null || echo "no ndk"
       - name: Build APK
         run: |
           set +e
+          OUT=$GITHUB_STEP_SUMMARY
           cd app-host || exit 1
-          echo "== projects =="
-          gradle projects --no-daemon --console=plain 2>&1 | tail -30
-          echo "== host build =="
-          gradle assembleDebug --no-daemon --console=plain --stacktrace 2>&1 | tail -60
-          echo "== host APKs =="
-          find . -name "*.apk" -print
+          chmod +x gradlew
+          echo "### projects" >> $OUT
+          echo "```" >> $OUT
+          ./gradlew projects --no-daemon --console=plain 2>&1 | tail -20 >> $OUT
+          echo "```" >> $OUT
+          ./gradlew assembleDebug --no-daemon --console=plain --stacktrace > /tmp/build.log 2>&1
+          echo "rc=$?" >> $OUT
+          echo "### errors" >> $OUT
+          echo "```" >> $OUT
+          grep -nE "^e: |error:|FAILURE|What went wrong|Execution failed|Could not|Caused by" /tmp/build.log | head -40 >> $OUT
+          echo "```" >> $OUT
+          echo "### tail" >> $OUT
+          echo "```" >> $OUT
+          tail -30 /tmp/build.log >> $OUT
+          echo "```" >> $OUT
           cd ..
-          echo "== app module =="
-          gradle :app:assembleDebug --no-daemon --console=plain 2>&1 | tail -20
-          echo "== all APKs =="
-          find . -name "*.apk" -print
+          echo "### apks" >> $OUT
+          find . -name "*.apk" -print >> $OUT
       - uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: '**/*.apk'
+          path: "**/*.apk"
           if-no-files-found: error
