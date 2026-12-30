@@ -24,13 +24,18 @@ jobs:
           echo "sdkmanager: $SM"
           yes | "$SM" --licenses > /dev/null 2>&1 || true
           "$SM" "platform-tools" "platforms;android-35" "build-tools;35.0.0" > /dev/null 2>&1 || true
-          "$SM" --list_installed | head -40
-      - name: Build debug APK
+      - name: Build APKs
         run: |
           chmod +x ./gradlew 2>/dev/null || true
-          gradle assembleDebug --stacktrace --no-daemon || gradle -p app-host/app assembleDebug --stacktrace --no-daemon
+          gradle projects --no-daemon --console=plain || true
+          gradle :app:assembleDebug --no-daemon --stacktrace || true
+          gradle :app-host:app:assembleDebug --no-daemon --stacktrace || true
+          if [ -z "$(find app-host -name '*.apk' -print -quit)" ]; then ( cd app-host && gradle assembleDebug --no-daemon --stacktrace ) || true; fi
+          if [ -z "$(find app-host -name '*.apk' -print -quit)" ]; then ( cd app-host/app && gradle assembleDebug --no-daemon --stacktrace ) || true; fi
+          echo "--- APKs ---"
+          find . -name '*.apk' -print
       - uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: '**/build/outputs/apk/**/*.apk'
-          if-no-files-found: warn
+          path: '**/*.apk'
+          if-no-files-found: error
