@@ -1,0 +1,131 @@
+{
+ "schema": "syssvc.offsets/2",
+ "game": "com.dts.freefireth",
+ "abi": "arm64-v8a",
+ "dump_source": "dj upload 2026-12-30, dump.cs 65329648 B, 390281 RVA rows, 44772 namespaces, TypeDefIndex max 44771",
+ "version_verdict": {
+  "state": "STRUCTURE_VERIFIED_VERSION_AMBIGUOUS",
+  "detail": "dump is genuine FF (GameFacade, MatchGame, CameraControllerManager, PlayerColliderChecker.HitPart all live and coherent). Literal scan returns 1.101.3 x9, 1.135.1 x1 — no clean OB56 stamp. Field offsets are trustworthy; absolute RVAs must be re-pinned on the runtime build.",
+  "rva_policy": "every RVA row is marked per_build until pidof+base check passes on device"
+ },
+ "resolve": {
+  "il2cpp_base": "read /proc/self/maps, first r-xp line of libil2cpp.so",
+  "symbol": "GameFacade fields are static: base + field offset + RVA-of-class-init is NOT required, the static storage sits at token address",
+  "note": "static field offsets below are relative to the GameFacade static block"
+ },
+ "chain": {
+  "facade": {
+   "class": "GameFacade",
+   "typedef": 13570,
+   "line": 349462,
+   "static": true,
+   "fields": {
+    "current_game": {"off": "0x0", "type": "BaseGame", "status": "verified"},
+    "current_match_game": {"off": "0x8", "type": "MatchGame", "status": "verified"},
+    "local_player_user_id": {"off": "0x58", "type": "ulong", "status": "verified"},
+    "region_id": {"off": "0x60", "type": "byte", "status": "verified"},
+    "region_name": {"off": "0x68", "type": "string", "status": "verified"},
+    "is_observer": {"off": "0x15B", "type": "bool", "status": "verified"}
+   }
+  },
+  "match": {
+   "class": "MatchGame",
+   "typedef": 13578,
+   "line": 351729,
+   "fields": {
+    "meta_manager": {"off": "0xC0", "type": "BJCCBEEOHEO", "status": "verified"},
+    "replication_entities": {"off": "0xC8", "type": "Dictionary<uint,ReplicationEntity>", "status": "verified"},
+    "l_replication_entities": {"off": "0xD0", "type": "Dictionary<uint,LReplicationEntity>", "status": "verified"},
+    "camera_controller_manager": {"off": "0xE0", "type": "CameraControllerManager", "status": "verified"}
+   }
+  },
+  "entity": {
+   "class": "Player",
+   "typedef": 34147,
+   "line": 1241113,
+   "base_class": "AttackableEntity",
+   "fields": {
+    "ugc_start_firing": {"off": "0xA0", "type": "bool", "status": "per_build"},
+    "jump_count": {"off": "0xA8", "type": "int", "status": "per_build"},
+    "is_frozen_knockdown": {"off": "0x128", "type": "bool", "status": "verified"}
+   }
+  },
+  "attackable": {
+   "class": "AttackableEntity",
+   "typedef": 34237,
+   "line": 1261908,
+   "fields": {
+    "is_dead_back": {"off": "0x7C", "type": "bool", "status": "verified"},
+    "collider": {"off": "0x80", "type": "Collider", "status": "verified"}
+   },
+   "methods": {
+    "get_is_dead": {"rva": "0x7495014", "status": "per_build"},
+    "get_center_ws": {"rva": "0x74950E4", "status": "per_build"},
+    "get_radius": {"rva": "0x7495148", "status": "per_build"},
+    "get_hit_damage_pos": {"rva": "0x749519C", "status": "per_build"},
+    "take_damage": {"rva": "0x7495350", "status": "per_build"}
+   }
+  },
+  "hitbox": {
+   "class": "PlayerColliderChecker",
+   "line": 19340,
+   "fields": {
+    "collider": {"off": "0x10", "type": "Collider", "status": "verified"},
+    "hit_box_type": {"off": "0x18", "type": "HitPart", "status": "verified"}
+   },
+   "bones": {"Head": 0, "Neck": 1, "Chest": 2, "Hips": 3, "LeftArm": 4, "RightArm": 6, "LeftUpLeg": 8, "RightUpLeg": 10, "LeftFoot": 12, "RightFoot": 13, "LeftHand": 14}
+  },
+  "camera": {
+   "class": "CameraControllerManager",
+   "typedef": 34338,
+   "line": 1264502,
+   "fields": {
+    "main_camera": {"off": "0x20", "type": "Camera", "status": "verified"},
+    "alt_camera": {"off": "0x28", "type": "Camera", "status": "verified"},
+    "controllers": {"off": "0x40", "type": "CameraControllerBase[]", "status": "verified"},
+    "fov_a": {"off": "0x70", "type": "float", "status": "verified"},
+    "fov_b": {"off": "0x74", "type": "float", "status": "verified"},
+    "height_offset": {"off": "0x7C", "type": "float", "status": "verified"}
+   }
+  },
+  "follow_camera": {
+   "class": "FollowCamera",
+   "typedef": 34357,
+   "line": 1265304,
+   "fields": {
+    "fov": {"off": "0x74", "type": "float", "status": "verified"},
+    "right_offset": {"off": "0x78", "type": "float", "status": "verified"},
+    "up_offset": {"off": "0x7C", "type": "float", "status": "verified"},
+    "back_offset": {"off": "0x80", "type": "float", "status": "verified"},
+    "fov_offset": {"off": "0x84", "type": "float", "status": "verified"}
+   }
+  },
+  "weapon_fire": {
+   "class": "weapon fire config block",
+   "line": 291715,
+   "fields": {
+    "ads_recoil_pitch_curve": {"off": "0x10", "status": "verified"},
+    "ads_recoil_yaw_curve": {"off": "0x40", "status": "verified"},
+    "hip_shot_spread_curve": {"off": "0x50", "status": "verified"},
+    "hip_spread_recover_curve": {"off": "0x58", "status": "verified"},
+    "ads_shot_spread_curve": {"off": "0x60", "status": "verified"},
+    "hip_recoil_pitch_curve": {"off": "0x68", "status": "verified"},
+    "ads_spread_recover_curve": {"off": "0x70", "status": "verified"},
+    "hip_recoil_yaw_curve": {"off": "0x80", "status": "verified"},
+    "visual_follow_real_recoil": {"off": "0x8C", "status": "verified"},
+    "hip_recoil_pitch_noise": {"off": "0x90", "status": "verified"},
+    "crouch_recoil_scale": {"off": "0xB8", "status": "verified"},
+    "hip_recoil_pitch_max": {"off": "0xBC", "status": "verified"},
+    "hip_recoil_yaw_scale": {"off": "0xE4", "status": "verified"},
+    "ads_settle_spread_end": {"off": "0x114", "status": "verified"},
+    "ads_settle_spread_start": {"off": "0x118", "status": "verified"},
+    "ads_spread_recover_time": {"off": "0x11C", "status": "verified"},
+    "ads_spread_recover_curve_type": {"off": "0x120", "status": "verified"},
+    "hip_recoil_pitch_min": {"off": "0x124", "status": "verified"},
+    "ads_spread_recover_delay": {"off": "0x128", "status": "verified"},
+    "ads_spread_clamp_max": {"off": "0x12C", "status": "verified"}
+   }
+  }
+ },
+ "legend": {"verified": "field offset read directly out of the pinned dump.cs; still per_build for absolute addresses", "per_build": "structure present but offset or RVA needs re-pin on the live build before trusting"}
+}
