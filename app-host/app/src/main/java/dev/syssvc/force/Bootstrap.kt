@@ -1,76 +1,163 @@
 package dev.syssvc.force
 
-import android.net.LocalSocket
-import android.net.LocalSocketAddress
-import android.util.Log
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.io.OutputStreamWriter
-import java.nio.charset.StandardCharsets
+import android.content.Context
+import java.io.File
+import java.io.OutputStream
+import java.net.Socket
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * One abstract UNIX socket to the forcecheat daemon.
+ * One-shot launch of the force daemon.
  *
- * The socket is the whole point of the design: after this connects, nothing
- * else touches Shizuku, ADB or a permission check — reads and writes are
- * frames on a loopback fd the daemon owns.
- *
- * Android's LocalSocket is used because a plain SocketChannel can only open
- * pathname sockets; the daemon binds the abstract namespace, which needs no
- * writable directory and leaves no socket file behind.
+ * The daemon starts once per boot and then holds its own handle on the game
+ * process; after that every panel change is one loopback frame. Nothing here
+ * runs per read.
  */
-class ForceLink {
+object Bootstrap {
 
-    private var sock: LocalSocket? = null
-    private var reader: BufferedReader? = null
-    private var writer: OutputStreamWriter? = null
+    const val TAG = "syssvc.force"
+    const val FF_PKG = "com.dts.freefireth"
+    const val FF_MAX = "com.dts.freefiremax"
+    const val PORT = 43711
 
-    @Volatile
-    var connected = false
+    private val launched = AtomicBoolean(false)
+    private var app: Context? = null
+    private var socket: Socket? = null
+
+    @Volatile private var lastError: String = ""
+
+    @Volatile var pid: Int = 0
         private set
 
-    fun connect(): Boolean {
-        if (connected) return true
+    val status: String
+        get() = when {
+            lastError.isNotEmpty() -> "LINK $lastError"
+            pid > 0 -> "LINK BOUND"
+            else -> "LINK UNBOUND"
+        }
+
+    val bound: Boolean get() = pid > 0 && lastError.isEmpty()
+
+    fun attach(context: Context?) {
+        if (context != null) app = context.applicationContext
+    }
+
+    fun start() { start(app, FF_PKG) }
+    fun start(pkg: String) { start(app, pkg) }
+    fun start(context: Context?) { start(context, FF_PKG) }
+
+    fun start(context: Context?, pkg: String) {
+        attach(context)
+        if (launched.get()) { ensure(); return }
+        lastError = ""
+        val p = pidOf(pkg).let { if (it > 0) it else pidOf(FF_MAX) }
+        if (p <= 0) { lastError = "NO GAME"; return }
+        pid = p
+        if (launch()) launched.set(true) else launched.set(false)
+    }
+
+    fun ensure() {
+        val p = pidOf(FF_PKG).let { if (it > 0) it else pidOf(FF_MAX) }
+        if (p <= 0) {
+            lastError = "GAME GONE"
+            launched.set(false)
+            pid = 0
+            return
+        }
+        if (p != pid) {
+            pid = p
+            stop()
+            launched.set(false)
+            start(app, FF_PKG)
+            return
+        }
+        if (launched.get() && !alive()) {
+            launched.set(false)
+            start(app, FF_PKG)
+        }
+    }
+
+    fun ensure(gamePid: Int) {
+        if (gamePid > 0 && gamePid != pid) pid = gamePid
+        ensure()
+    }
+
+    fun stop() {
+        runCatching { socket?.close() }
+        socket = null
+        lastError = ""
+    }
+
+    fun send(line: String): Boolean {
+        val out = socket?.let { runCatching { it.getOutputStream() }.getOrNull() }
+            ?: connect()
+            ?: run { lastError = "NO LINK"; return false }
         return runCatching {
-            val s = LocalSocket()
-            s.connect(LocalSocketAddress(SOCK, LocalSocketAddress.Namespace.ABSTRACT))
-            sock = s
-            reader = BufferedReader(InputStreamReader(s.inputStream, StandardCharsets.UTF_8))
-            writer = OutputStreamWriter(s.outputStream, StandardCharsets.UTF_8)
-            reader?.readLine()
-            connected = true
-            Log.i(TAG, "link up")
+            out.write((line + "\n").toByteArray())
+            out.flush()
+            lastError = ""
             true
-        }.getOrElse { e ->
-            Log.w(TAG, "link failed: ${e.message}")
-            drop()
+        }.getOrElse {
+            socket = null
+            lastError = "LINK LOST"
             false
         }
     }
 
-    fun drop() {
-        connected = false
-        runCatching { sock?.close() }
-        sock = null; reader = null; writer = null
+    fun alive(): Boolean = runCatching {
+        Socket("127.0.0.1", PORT).use { true }
+    }.getOrDefault(false)
+
+    fun pidOf(target: String): Int {
+        val names = File("/proc").list() ?: return 0
+        for (n in names) {
+            if (n.isEmpty()) continue
+            val c = n[0]
+            if (c < '0' || c > '9') continue
+            val cmd = runCatching { File("/proc/$n/cmdline").readText() }.getOrNull() ?: continue
+            if (cmd.startsWith(target)) return n.toIntOrNull() ?: 0
+        }
+        return 0
     }
 
-    /** Send one line, read the first reply line. Null when the link is down. */
-    fun request(line: String): String? {
-        val w = writer ?: return null
-        val r = reader ?: return null
+    private fun binary(): File? {
+        val dir = app?.applicationInfo?.nativeLibraryDir ?: return null
+        for (name in arrayOf("forcecheat", "libforcecheat.so", "libforcecheat_bin.so")) {
+            val f = File(dir, name)
+            if (f.exists()) {
+                runCatching { f.setExecutable(true, false) }
+                return f
+            }
+        }
+        return null
+    }
+
+    private fun connect(): OutputStream? = runCatching {
+        val s = Socket("127.0.0.1", PORT)
+        s.tcpNoDelay = true
+        socket = s
+        s.getOutputStream()
+    }.getOrElse {
+        lastError = "NO LINK"
+        null
+    }
+
+    private fun launch(): Boolean {
+        val bin = binary() ?: run { lastError = "NO BINARY"; return false }
+        val direct = runCatching {
+            ProcessBuilder(bin.absolutePath, pid.toString(), PORT.toString())
+                .redirectErrorStream(true)
+                .start()
+        }
+        if (direct.isSuccess) return true
         return runCatching {
-            w.write(line); w.write("\n"); w.flush()
-            r.readLine()
-        }.getOrElse { drop(); null }
-    }
-
-    /** Blocking read of one line — the ESP reader thread sits on this. */
-    fun readLine(): String? = runCatching { reader?.readLine() }.getOrNull()
-
-    fun send(line: String) { request(line) }
-
-    companion object {
-        const val TAG = "syssvc-link"
-        const val SOCK = "syssvc.force"
+            ProcessBuilder("/system/bin/sh", "-c", "${bin.absolutePath} $pid $PORT")
+                .redirectErrorStream(true)
+                .start()
+            true
+        }.getOrElse {
+            lastError = "EXEC FAIL"
+            false
+        }
     }
 }
