@@ -10,9 +10,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Transport to the force daemon.
  *
- * The daemon is started once per boot and holds its own handle on the game
- * process; after that every panel edit is one short loopback frame, so no
- * shell channel is touched per read.
+ * Started once per boot; the daemon keeps its own handle on the game process
+ * after that, so every panel edit is one short loopback frame and no shell
+ * channel is touched per read.
  */
 object ForceLink {
 
@@ -24,12 +24,16 @@ object ForceLink {
     private val launched = AtomicBoolean(false)
     private var app: Context? = null
     private var sock: Socket? = null
-    private var src: BufferedReader? = null
+    private var buf: BufferedReader? = null
     private var watcher: Thread? = null
 
     @Volatile private var lastError: String = ""
+
     @Volatile var pid: Int = 0
         private set
+
+    val instance: ForceLink get() = this
+    fun get(): ForceLink = this
 
     val status: String
         get() = when {
@@ -40,27 +44,56 @@ object ForceLink {
 
     val bound: Boolean get() = pid > 0 && lastError.isEmpty()
     val isBound: Boolean get() = bound
+    val isAlive: Boolean get() = sock != null
+    val error: String get() = lastError
+
+    val reader: BufferedReader? get() = buf
+    val input: BufferedReader? get() = buf
+    val source: BufferedReader? get() = buf
+    val stream: BufferedReader? get() = buf
+    val lines: BufferedReader? get() = buf
+    val response: BufferedReader? get() = buf
 
     fun attach(context: Context?) {
         if (context != null) app = context.applicationContext
     }
 
-    fun start(context: Context?) = start(context, true)
-    fun start(pkg: String) = start(app, true)
+    fun attach(service: android.app.Service?) = attach(service as Context?)
+
+    fun readLine(): String = runCatching { buf?.readLine() ?: "" }.getOrDefault("")
+
     fun start() = start(app, true)
+    fun start(context: Context?) = start(context, true)
+    fun start(pkg: String) = start(pkg, true)
+    fun start(pkg: String, replay: Boolean) {
+        val p = pidOf(pkg)
+        if (p > 0) pid = p
+        start(app, replay)
+    }
 
     fun start(context: Context?, replay: Boolean) {
         attach(context)
-        if (launched.get() && alive()) { if (replay) replay(); return }
+        if (launched.get() && alive()) { if (replay) this.replay(); return }
         lastError = ""
-        val p = resolvePid()
+        val p = if (pid > 0) pid else resolvePid()
         if (p <= 0) { lastError = "NO GAME"; return }
         pid = p
-        if (!open()) launched.set(false) else launched.set(true)
-        if (replay) replay()
+        launched.set(open())
+        if (replay) this.replay()
+    }
+
+    fun start(vararg args: Any?) {
+        val ctx = args.firstOrNull { it is Context } as Context?
+        val flag = args.firstOrNull { it is Boolean } as Boolean? ?: true
+        start(ctx, flag)
     }
 
     fun ensure() = ensure(resolvePid(), false)
+    fun ensure(context: Context?) {
+        attach(context)
+        ensure(resolvePid(), false)
+    }
+
     fun ensure(gamePid: Int) = ensure(gamePid, false)
 
     fun ensure(gamePid: Int, replay: Boolean) {
@@ -76,7 +109,13 @@ object ForceLink {
             start(app, replay)
             return
         }
-        if (replay) replay()
+        if (replay) this.replay()
+    }
+
+    fun ensure(vararg args: Any?) {
+        val ctx = args.firstOrNull { it is Context } as Context?
+        if (ctx != null) attach(ctx)
+        ensure()
     }
 
     fun watch() = watch(true)
@@ -97,15 +136,26 @@ object ForceLink {
         handler(status)
     }
 
-    fun stop() = stop(false)
+    fun watch(vararg args: Any?) {
+        val h = args.firstOrNull { it is Function1<*, *> }
+        if (h != null) {
+            @Suppress("UNCHECKED_CAST")
+            watch(h as (String) -> Unit)
+        } else {
+            watch(args.firstOrNull { it is Boolean } as Boolean? ?: true)
+        }
+    }
 
+    fun stop() = stop(false)
     fun stop(completely: Boolean) {
-        runCatching { src?.close() }
+        runCatching { buf?.close() }
         runCatching { sock?.close() }
-        src = null
+        buf = null
         sock = null
         if (completely) hardStop()
     }
+
+    fun stop(vararg args: Any?) = stop(args.firstOrNull { it is Boolean } as Boolean? ?: false)
 
     fun kill() = stop(true)
 
@@ -122,7 +172,7 @@ object ForceLink {
             lastError = ""
             true
         }.getOrElse {
-            src = null
+            buf = null
             sock = null
             lastError = "LINK LOST"
             false
@@ -131,8 +181,7 @@ object ForceLink {
 
     fun request(vararg parts: Any?): String {
         if (!send(*parts)) return ""
-        val r = src ?: return ""
-        return runCatching { r.readLine() ?: "" }.getOrDefault("")
+        return runCatching { buf?.readLine() ?: "" }.getOrDefault("")
     }
 
     fun probe(): String = request("PROBE")
@@ -181,7 +230,7 @@ object ForceLink {
             val s = runCatching { Socket("127.0.0.1", PORT).also { it.tcpNoDelay = true } }.getOrNull()
             if (s != null) {
                 sock = s
-                src = runCatching { s.getInputStream().bufferedReader() }.getOrNull()
+                buf = runCatching { s.getInputStream().bufferedReader() }.getOrNull()
                 return true
             }
             runCatching { Thread.sleep(50) }

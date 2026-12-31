@@ -7,7 +7,6 @@ object Bootstrap {
 
     val TAG: String get() = ForceLink.TAG
     val PORT: Int get() = ForceLink.PORT
-
     val status: String get() = ForceLink.status
     val bound: Boolean get() = ForceLink.bound
 
@@ -18,6 +17,7 @@ object Bootstrap {
     fun start(context: Context?, replay: Boolean) = ForceLink.start(context, replay)
 
     fun ensure() = ForceLink.ensure()
+    fun ensure(context: Context?) = ForceLink.ensure(context)
     fun ensure(gamePid: Int) = ForceLink.ensure(gamePid)
     fun ensure(gamePid: Int, replay: Boolean) = ForceLink.ensure(gamePid, replay)
 
