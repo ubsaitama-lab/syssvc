@@ -18,6 +18,12 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
 import dev.syssvc.gesture.GestureStore
+import dev.syssvc.force.Bootstrap
+import dev.syssvc.force.CompositeBackend
+import dev.syssvc.force.ForceBackend
+import dev.syssvc.force.ForceLink
+import dev.syssvc.force.PrefsBridge
+import dev.syssvc.force.TransportProbe
 import dev.syssvc.module.CheatBackend
 import dev.syssvc.module.ModuleClient
 import dev.syssvc.module.ModuleHost
@@ -37,7 +43,16 @@ class OverlayService : Service(), ModuleHost {
 
     private lateinit var wm: WindowManager
     var engine: KeymapEngine? = null
-    private val backend: CheatBackend by lazy { ModuleClient(this) }
+    /* One edit fans out to both transports: the module Messenger (unchanged) and
+       the external engine socket. Neither can block the other. */
+    private val link = ForceLink()
+    private val probe: TransportProbe by lazy { TransportProbe(link) }
+    private val forceBackend: ForceBackend by lazy { ForceBackend(link) }
+    private val backend: CheatBackend by lazy { CompositeBackend(ModuleClient(this), forceBackend) }
+
+    private var espWin: dev.syssvc.force.EspOverlay? = null
+    private val espBuf = mutableListOf<dev.syssvc.force.EspOverlay.Box>()
+    private var espThread: Thread? = null
     private var panel: OverlayComposeHost? = null
     private var ball: OverlayComposeHost? = null
     private var extra: OverlayComposeHost? = null
@@ -75,6 +90,12 @@ class OverlayService : Service(), ModuleHost {
             .onFailure { android.util.Log.e("syssvc", "foreground start", it) }
         Prefs.ensure(this); ProfileStore.init(this); GestureStore.init(this)
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+
+        // One bootstrap per boot, then everything rides the socket.
+        runCatching { Bootstrap.ensure(this, link) }
+        runCatching { PrefsBridge.start(this, link); PrefsBridge.replay(this) }
+        Bootstrap.watch(this, link, probe)
+        startEspReader()
 
         try {
             val e = KeymapEngine(this, backend)
@@ -438,6 +459,46 @@ class OverlayService : Service(), ModuleHost {
         }
     }
 
+    /* ---- external engine: ESP reader + layer ---------------------------- */
+    private fun startEspReader() {
+        espThread = Thread {
+            while (true) {
+                val line = link.readLine()
+                if (line == null) { Thread.sleep(120); continue }
+                if (line.startsWith("E ") || line.startsWith("B ")) {
+                    val view = espWin ?: continue
+                    handler.post {
+                        runCatching { view.consume(line, espBuf, 30) }
+                        if (forceBackend.espOn) showEsp() else hideEsp()
+                    }
+                }
+            }
+        }.apply { isDaemon = true; start() }
+    }
+
+    private fun showEsp() {
+        if (espWin != null) return
+        if (!runCatching { android.provider.Settings.canDrawOverlays(this) }.getOrDefault(false)) return
+        val v = dev.syssvc.force.EspOverlay(this)
+        val p = sec(lp(-1, -1, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS))
+        p.gravity = android.view.Gravity.TOP or android.view.Gravity.START
+        p.x = 0; p.y = 0
+        runCatching { wm.addView(v, p) }
+        espWin = v
+        val dm = resources.displayMetrics
+        link.send("SCR ${dm.widthPixels} ${dm.heightPixels}")
+        if (streamerOn) CaptureSkip.set(v, true)
+    }
+
+    private fun hideEsp() {
+        val v = espWin ?: return
+        runCatching { wm.removeView(v) }
+        espWin = null; espBuf.clear()
+    }
+
     override fun toggle(id: String) = engine?.toggle(id) ?: Unit
     override fun setValue(id: String, v: Int) = engine?.setValue(id, v) ?: Unit
     override fun run(spec: ModuleSpec) = engine?.run(spec) ?: Unit
@@ -447,7 +508,8 @@ class OverlayService : Service(), ModuleHost {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        hidePanel(); hideBall(); closeExtra()
+        hidePanel(); hideBall(); closeExtra(); hideEsp()
+        runCatching { PrefsBridge.stop(this); Bootstrap.stop(link) }
         tapLayer?.let { runCatching { wm.removeView(it) } }
         backend.release(); instance = null
         super.onDestroy()

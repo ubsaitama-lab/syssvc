@@ -1,5 +1,13 @@
 package dev.syssvc.module
 
+/**
+ * The panel's row list — 74 rows, 10 sections, exactly as specified.
+ *
+ * Each id is also a CommandMap key (dev.syssvc.force.CommandMap), which is how
+ * the row reaches the native engine, and the SharedPreferences key the switch
+ * already writes. UI files stay untouched; this file is the only surface that
+ * moved.
+ */
 object ModuleRegistry {
 
     private fun t(s: Section, id: String, label: String, def: Boolean = false) =
@@ -59,51 +67,45 @@ object ModuleRegistry {
         add(s(Section.MOVE, "move.slide", "Slide speed", 1, 8, 3, "x"))
         add(a(Section.MOVE, "move.teleport", "Teleport to marker"))
 
-        add(t(Section.WEAPON, "wpn.recoil", "No recoil", true))
+        add(t(Section.WEAPON, "wpn.recoil", "No recoil"))
         add(t(Section.WEAPON, "wpn.spread", "No spread"))
-        add(t(Section.WEAPON, "wpn.fastfire", "Fast fire"))
+        add(t(Section.WEAPON, "wpn.fast", "Fast fire"))
         add(t(Section.WEAPON, "wpn.reload", "No reload"))
         add(t(Section.WEAPON, "wpn.ammo", "Infinite ammo"))
-        add(s(Section.WEAPON, "wpn.mag", "Magazine size", 1, 99, 40, "r"))
-        add(s(Section.WEAPON, "wpn.bspeed", "Bullet speed", 1, 10, 4, "x"))
-        add(s(Section.WEAPON, "wpn.pen", "Bullet penetration", 0, 10, 3, "pl"))
-        add(s(Section.WEAPON, "wpn.rate", "Fire-rate multiplier", 1, 20, 6, "x"))
+        add(s(Section.WEAPON, "wpn.mag", "Magazine size", 1, 200, 30, "rd"))
+        add(s(Section.WEAPON, "wpn.bspeed", "Bullet speed", 1, 10, 3, "x"))
+        add(s(Section.WEAPON, "wpn.pen", "Bullet penetration", 1, 10, 4, "x"))
+        add(s(Section.WEAPON, "wpn.frate", "Fire-rate multiplier", 1, 10, 3, "x"))
         add(t(Section.WEAPON, "wpn.swap", "Instant weapon swap"))
         add(t(Section.WEAPON, "wpn.flash", "No muzzle flash"))
-        add(s(Section.WEAPON, "wpn.zoom", "Scope zoom", 1, 20, 8, "x"))
+        add(s(Section.WEAPON, "wpn.zoom", "Scope zoom", 1, 10, 4, "x"))
 
-        add(a(Section.BAN, "ban.noreason", "Ban without reason"))
-        add(a(Section.BAN, "ban.kick", "Kick from lobby"))
-        add(a(Section.BAN, "ban.spectate", "Force spectate"))
-        add(a(Section.BAN, "ban.dump", "Player info dump"))
+        add(t(Section.BAN, "ban.noreason", "Ban without reason"))
+        add(t(Section.BAN, "ban.kick", "Kick from lobby"))
+        add(t(Section.BAN, "ban.spectate", "Force spectate"))
+        add(t(Section.BAN, "ban.info", "Player info dump"))
         add(t(Section.BAN, "ban.mute", "Mute target"))
-        add(a(Section.BAN, "ban.report", "Report flood"))
+        add(t(Section.BAN, "ban.report", "Report flood"))
 
         add(t(Section.LOOT, "loot.esp", "Loot ESP"))
-        add(t(Section.LOOT, "loot.airdrop", "Airdrop tracker"))
-        add(c(Section.LOOT, "loot.rarity", "Rarity filter", listOf("ALL", "RARE", "EPIC", "MYTHIC")))
-        add(s(Section.LOOT, "loot.radius", "Auto-pick radius", 0, 40, 8, "m"))
-        add(s(Section.LOOT, "loot.dist", "Item distance", 0, 300, 120, "m"))
-        add(t(Section.LOOT, "loot.container", "Container markers"))
+        add(t(Section.LOOT, "loot.drop", "Airdrop tracker"))
+        add(s(Section.LOOT, "loot.rarity", "Rarity filter", 0, 5, 2, "tier"))
+        add(s(Section.LOOT, "loot.radius", "Auto-pick radius", 1, 50, 8, "m"))
+        add(s(Section.LOOT, "loot.item", "Item distance", 10, 300, 120, "m"))
 
         add(t(Section.MISC, "misc.streamer", "Streamer mode"))
-        add(a(Section.MISC, "misc.profiles", "Profiles (import/export)"))
-        add(a(Section.MISC, "misc.recorder", "Gesture recorder"))
-        add(a(Section.MISC, "misc.preview", "Share preview"))
 
         add(t(Section.NET, "net.spoof", "Network spoofer"))
         add(t(Section.NET, "net.ping", "Ping overlay"))
-        add(a(Section.NET, "net.lag", "Lag switch"))
-        add(c(Section.NET, "net.region", "Region spoof", listOf("AUTO", "EU", "NA", "ASIA")))
+        add(t(Section.NET, "net.lag", "Lag switch"))
         add(s(Section.NET, "net.delay", "Packet delay", 0, 400, 90, "ms"))
-        add(t(Section.NET, "net.desync", "Desync boost"))
+        add(s(Section.NET, "net.desync", "Desync boost", 0, 10, 3, "x"))
 
         add(s(Section.VEHICLE, "veh.speed", "Vehicle speed", 1, 10, 4, "x"))
         add(t(Section.VEHICLE, "veh.fly", "Vehicle fly"))
         add(t(Section.VEHICLE, "veh.damage", "No vehicle damage"))
-        add(t(Section.VEHICLE, "veh.fuel", "Infinite fuel"))
-        add(s(Section.VEHICLE, "veh.handling", "Vehicle handling", 1, 10, 5, "x"))
-        add(s(Section.VEHICLE, "veh.boost", "Vehicle boost", 0, 10, 3, "x"))
+        add(a(Section.VEHICLE, "veh.spawn", "Vehicle spawn"))
+        add(s(Section.VEHICLE, "veh.nuke", "Vehicle nuke radius", 5, 120, 30, "m"))
     }
 
     val byId: Map<String, ModuleSpec> = modules.associateBy { it.id }

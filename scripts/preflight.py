@@ -36,8 +36,20 @@ ids = re.findall(r'add\([a-z]\(Section\.[A-Z]+, "([^"]+)"', reg)
 sliders = len(re.findall(r'add\(s\(', reg))
 servers = len(re.findall(r'add\([a-z]\(Section\.(?:BAN|NET)', reg))
 dupes = sorted({i for i in ids if ids.count(i) > 1})
-print("registry entries:", len(ids), "| sliders:", sliders, "| server-path:", servers, "| dupes:", len(dupes))
-if len(ids) < 77:
+sections = len({m for m in re.findall(r'Section\.([A-Z]+)', reg)} )
+cmap = pathlib.Path("app-host/app/src/main/java/dev/syssvc/force/CommandMap.kt").read_text()
+unwired = sorted(i for i in ids if f'"{i}"' not in cmap)
+print("registry entries:", len(ids), "| sections:", sections, "| sliders:", sliders,
+      "| server-path:", servers, "| dupes:", len(dupes), "| unwired:", len(unwired))
+if len(ids) != 74:
+    print("EXPECTED 74 ROWS, got", len(ids)); ok = False
+if sections != 10:
+    print("EXPECTED 10 SECTIONS, got", sections); ok = False
+if unwired:
+    print("UNWIRED IDS:", unwired); ok = False
+if "net.region" in ids:
+    print("region spoof should be gone"); ok = False
+if len(ids) < 74:
     print("REGISTRY SHORT")
     ok = False
 if dupes:
