@@ -1,92 +1,50 @@
 package dev.syssvc.force
 
 import android.content.Context
-import android.content.SharedPreferences
+import android.util.Log
 
 /**
- * Mirrors every panel switch and slider to the daemon the moment it changes.
- * The UI keeps writing the same prefs it always wrote; nothing there changes.
+ * Mirrors every panel key into the daemon on change.
+ *
+ * The panel still writes SharedPreferences exactly as before — no UI file is
+ * touched. This object watches the same store and forwards each edit as a
+ * frame, so a toggle flips the engine the instant it flips on screen.
  */
 object PrefsBridge {
 
-    private const val FILE = "syssvc_force"
+    private const val TAG = "syssvc-bridge"
+    private const val STORE = "syssvc"
 
-    @Volatile private var sp: SharedPreferences? = null
-    private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+    @Volatile private var link: ForceLink? = null
+    private var listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
 
-    fun attach(context: Context?) {
-        if (context == null || sp != null) return
-        val p = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-        sp = p
-        val l = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key != null) push(key)
-        }
-        listener = l
-        p.registerOnSharedPreferenceChangeListener(l)
+    fun start(ctx: Context, l: ForceLink) {
+        link = l
+        if (listener != null) return
+        val sp = ctx.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+        val cb = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key -> push(key, sp) }
+        listener = cb
+        sp.registerOnSharedPreferenceChangeListener(cb)
     }
 
-    fun install(context: Context?) = attach(context)
-
-    fun start(context: Context? = null) {
-        attach(context)
-        sync()
-    }
-
-    fun detach() {
-        val p = sp ?: return
-        listener?.let { p.unregisterOnSharedPreferenceChangeListener(it) }
-        listener = null
-        sp = null
-    }
-
-    fun stop() = detach()
-
-    fun sync() {
-        val p = sp ?: return
-        for (k in p.all.keys) push(k)
-    }
-
-    fun syncAll() = sync()
-
-    fun push(key: String): Boolean = Bootstrap.send(command(key))
-
-    fun send(key: String): Boolean = push(key)
-
-    fun push(key: String, value: Any?): Boolean {
-        val p = sp ?: return false
+    fun stop(ctx: Context) {
+        val cb = listener ?: return
         runCatching {
-            when (value) {
-                null -> p.edit().remove(key).apply()
-                is Boolean -> p.edit().putBoolean(key, value).apply()
-                is Int -> p.edit().putInt(key, value).apply()
-                is Long -> p.edit().putLong(key, value).apply()
-                is Float -> p.edit().putFloat(key, value).apply()
-                else -> p.edit().putString(key, value.toString()).apply()
-            }
+            ctx.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+                .unregisterOnSharedPreferenceChangeListener(cb)
         }
-        return Bootstrap.send(command(key))
+        listener = null
     }
 
-    fun command(key: String): String = "SET $key ${norm(raw(key))}"
-
-    fun raw(key: String): String? {
-        val p = sp ?: return null
-        return runCatching {
-            if (p.contains(key)) p.all[key]?.toString() else null
-        }.getOrNull()
+    private fun push(key: String, sp: android.content.SharedPreferences) {
+        val cmd = CommandMap.command(key, sp) ?: return
+        link?.send(cmd)
+        Log.d(TAG, "$key -> $cmd")
     }
 
-    fun readAll(): Map<String, Any> {
-        val p = sp ?: return emptyMap()
-        val out = LinkedHashMap<String, Any>()
-        for ((k, v) in p.all) if (v != null) out[k] = v
-        return out
-    }
-
-    private fun norm(v: String?): String = when (v) {
-        null -> "0"
-        "true" -> "1"
-        "false" -> "0"
-        else -> v
+    /** Replay every armed key after a reconnect so a restart never loses state. */
+    fun replay(ctx: Context) {
+        val sp = ctx.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+        sp.all.keys.forEach { push(it, sp) }
     }
 }

@@ -455,9 +455,41 @@ static void esp_loop(void) {
     }
 }
 
+/* ---- generic frame flag table: stems without a live variable yet ---- */
+#define MAX_FLAGS 96
+static char g_flag_stem[MAX_FLAGS][48];
+static int  g_flag_val[MAX_FLAGS];
+static volatile int v_smooth = 50, v_nuke = 20;
+
+/* One entry point for every panel frame: SET <stem> <num> and bare
+   "<stem> <num>". Stems with live backing flip real state; everything else
+   is held in the flag table so a frame is never silently dropped. */
+static int set_flag(const char *s) {
+    char stem[48] = {0}; int num = 0;
+    sscanf(s, "%47s %d", stem, &num);
+    if (!strcmp(stem, "AIM") || !strcmp(stem, "AIM_RAGE") ||
+        !strcmp(stem, "AIM_LEGIT") || !strcmp(stem, "AIM_SILENT") ||
+        !strcmp(stem, "AIM_AI") || !strcmp(stem, "AIM_MAGIC") ||
+        !strcmp(stem, "AIM_DRAG")) { g_aim = !!num; return 1; }
+    if (!strncmp(stem, "ESP", 3))  { g_esp = !!num; return 1; }
+    if (!strcmp(stem, "FOV"))      { v_fov_deg = num; return 1; }
+    if (!strcmp(stem, "SMOOTH"))   { v_smooth = num; return 1; }
+    if (!strcmp(stem, "SPEED"))    { v_speed = num; return 1; }
+    if (!strcmp(stem, "JUMP"))     { v_jump = num; return 1; }
+    if (!strcmp(stem, "NUKE"))     { v_nuke = num; return 1; }
+    /* acknowledged + remembered; applied when its feature lands */
+    for (int i = 0; i < MAX_FLAGS; i++)
+        if (!g_flag_stem[i][0] || !strcmp(g_flag_stem[i], stem)) {
+            snprintf(g_flag_stem[i], sizeof g_flag_stem[i], "%s", stem);
+            g_flag_val[i] = num;
+            return 1;
+        }
+    return 0;
+}
+
 static void handle(int fd, char *line) {
-    char cmd[8] = {0};
-    sscanf(line, "%7s", cmd);
+    char cmd[48] = {0};
+    sscanf(line, "%47s", cmd);
     if (!strcmp(cmd, "PROBE")) {
         char b[256]; int o = 0;
         if (g_pid <= 0) { attach_all(); }
@@ -497,12 +529,15 @@ static void handle(int fd, char *line) {
         uint8_t buf[64]; int n = strlen(hex) / 2; if (n > 64) n = 64;
         for (int i = 0; i < n; i++) { unsigned v; sscanf(hex + i*2, "%2x", &v); buf[i] = (uint8_t)v; }
         cli_send(fd, t_writemem(a, buf, n) == n ? "OK\n" : "ERR\n");
+    } else if (!strcmp(cmd, "SET")) {
+        cli_send(fd, set_flag(line + 4) ? "OK\n" : "ERR unknown\n");
     } else if (!strcmp(cmd, "PING")) {
         cli_send(fd, "PONG\n");
     } else if (!strcmp(cmd, "BYE")) {
         cli_send(fd, "OK\n");
     } else {
-        cli_send(fd, "ERR unknown\n");
+        /* bare frame: "AIM_RAGE 1", "ESP 0", "NO_RECOIL 1" … */
+        cli_send(fd, set_flag(line) ? "OK\n" : "ERR unknown\n");
     }
 }
 

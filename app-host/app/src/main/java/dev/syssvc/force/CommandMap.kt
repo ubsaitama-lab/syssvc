@@ -56,4 +56,22 @@ object CommandMap {
 
     fun known(id: String): Boolean = BASE.containsKey(id)
     val ids: Set<String> get() = BASE.keys
+
+    /**
+     * Prefs-driven frame: one generic SET line the daemon parses.
+     * Booleans normalise to 1/0, numbers pass through, junk falls back to 0.
+     */
+    fun command(key: String, sp: android.content.SharedPreferences): String? {
+        val stem = BASE[key] ?: return null
+        val v = if (sp.contains(key)) sp.all[key] else null
+        val num = when (v) {
+            is Boolean -> if (v) 1 else 0
+            is Int -> v
+            is Long -> v.toInt()
+            is Float -> v.toInt()
+            is String -> v.toIntOrNull() ?: 0
+            else -> 0
+        }
+        return "SET $stem $num"
+    }
 }
