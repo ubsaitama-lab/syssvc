@@ -22,7 +22,9 @@ object PrefsBridge {
         link = l
         if (listener != null) return
         val sp = ctx.getSharedPreferences(STORE, Context.MODE_PRIVATE)
-        val cb = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key -> push(key, sp) }
+        val cb = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key != null) push(key, sp)
+        }
         listener = cb
         sp.registerOnSharedPreferenceChangeListener(cb)
     }
