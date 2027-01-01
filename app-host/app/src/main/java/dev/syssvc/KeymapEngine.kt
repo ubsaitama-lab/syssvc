@@ -53,7 +53,7 @@ class KeymapEngine(
         val now = !isOn(id)
         profile.states[id] = now
         backend.onToggle(id, now)
-        if (id == "misc.streamer") onStreamer?.invoke(now)
+        if (id == "xojj") onStreamer?.invoke(now)
         ProfileStore.persist(); bump()
     }
 
@@ -71,8 +71,8 @@ class KeymapEngine(
 
     fun run(spec: ModuleSpec) {
         when (spec.id) {
-            "misc.profiles" -> { onOpen?.invoke("profiles"); return }
-            "misc.recorder" -> { onOpen?.invoke("recorder"); return }
+            "pfzz" -> { onOpen?.invoke("profiles"); return }
+            "rczz" -> { onOpen?.invoke("recorder"); return }
         }
         spec.onFire?.invoke(host)
         backend.onFire(spec.id)
@@ -120,7 +120,7 @@ class KeymapEngine(
         when (action) {
             "TOGGLE_OVERLAY" -> { visible = !visible; onVisibility?.invoke(visible) }
             "PANIC" -> { ModuleRegistry.toggleIds.forEach { if (isOn(it)) toggle(it) }; host.toast("PANIC · ALL OFF") }
-            "STREAMER" -> toggle("misc.streamer")
+            "STREAMER" -> toggle("xojj")
             else -> {
                 val spec = ModuleRegistry.byId[action]
                 when (spec?.kind) {

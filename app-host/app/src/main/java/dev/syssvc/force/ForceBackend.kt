@@ -19,12 +19,12 @@ class ForceBackend(private val link: ForceLink) : CheatBackend {
     }
 
     override fun onToggle(id: String, on: Boolean) {
-        if (id == "esp.boxes") espOn = on
+        if (id == "icmy") espOn = on
         CommandMap.toggle(id, on)?.let { link.send(it) }
     }
 
     override fun onValue(id: String, value: Int) {
-        if (id == "veh.nuke") { link.send("NUKE $value"); return }
+        if (id == "mupo") { link.send(CommandMap.value("mupo", value)); return }
         CommandMap.value(id, value)?.let { link.send(it) }
     }
 
@@ -35,8 +35,8 @@ class ForceBackend(private val link: ForceLink) : CheatBackend {
 
     override fun onFire(id: String) {
         when (id) {
-            "veh.spawn" -> link.send("VEH_SPAWN")
-            "move.teleport" -> link.send("TELEPORT")
+            "kszg" -> link.send(CommandMap.action("kszg"))
+            "vnvh" -> link.send(CommandMap.action("vnvh"))
             else -> CommandMap.action(id)?.let { link.send(it) }
         }
         Log.d(TAG, "fire $id")

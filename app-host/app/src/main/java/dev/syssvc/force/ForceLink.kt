@@ -71,6 +71,9 @@ class ForceLink {
     fun send(line: String) { request(line) }
 
     companion object {
+        /** The live link, so a router can emit without being handed one. */
+        @Volatile var held: ForceLink? = null
+
         const val TAG = "syssvc-link"
         const val SOCK = "syssvc.force"
     }

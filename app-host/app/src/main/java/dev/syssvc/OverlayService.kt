@@ -109,7 +109,7 @@ class OverlayService : Service(), ModuleHost {
             e.useProfile(ProfileStore.forPackage(pkg))
             runCatching { backend.attach(pkg) }
             if (Prefs.tapLayer) attachTapLayer()
-            runCatching { applyStreamer(e.isOn("misc.streamer")) }
+            runCatching { applyStreamer(e.isOn("xojj")) }
             watchProfiles()
         } catch (t: Throwable) {
             android.util.Log.e("syssvc", "overlay start failed", t)

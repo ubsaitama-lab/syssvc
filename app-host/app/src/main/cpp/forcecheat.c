@@ -39,6 +39,7 @@
 #define MAX_CLI     8
 #define ESP_HZ      30
 #define MAX_BOX     64
+#include "opcodes.h"
 
 /* ---- resolved offsets (CheatCatalog.kt mirrors these) ------------------ */
 #define OFF_MATCHMGR_STATIC_SCAN 0
@@ -132,7 +133,10 @@ static ssize_t t_readmem(uint64_t a, void *buf, size_t len) {
     return -1;
 }
 
+static volatile int g_verified = 0;
+
 static ssize_t t_writemem(uint64_t a, const void *buf, size_t len) {
+    if (!g_verified) return -1;
     if (g_tier == 0) {
         struct iovec loc = { (void *)buf, len }, rem = { (void *)a, len };
         return process_vm_writev(g_pid, &loc, 1, &rem, 1, 0);
@@ -148,6 +152,44 @@ static int rf(uint64_t a, float *v) { return rd(a, v, 4); }
 static int wf(uint64_t a, float v) { return t_writemem(a, &v, 4) == 4 ? 0 : -1; }
 static int w32(uint64_t a, uint32_t v) { return t_writemem(a, &v, 4) == 4 ? 0 : -1; }
 static int wb(uint64_t a, uint8_t v) { return t_writemem(a, &v, 1) == 1 ? 0 : -1; }
+
+/* ---- VRFY: prove the base before any byte is written ------------------ */
+/* Pinned to Camera.get_main in script.json; a wrong base or a rebuild that
+ * moved the section fails here instead of scribbling across the heap.     */
+#define VR_RVA 0x9ed5708ULL
+static uint8_t g_vr[16];
+
+static int vrify(void) {
+    if (g_base == 0) return -1;
+    uint32_t m = 0;
+    if (rd(g_base, &m, 4)) return -2;
+    if (m != 0x464C457Fu) return -3;            /* \x7f E L F */
+    if (g_base_end && g_base + VR_RVA >= g_base_end) return -4;
+    if (rd(g_base + VR_RVA, g_vr, 16)) return -5;
+    int nz = 0;
+    for (int i = 0; i < 16; i++) nz |= g_vr[i];
+    if (!nz) return -6;
+    g_verified = 1;
+    return 0;
+}
+
+/* Server-side rows: value stays local, the packet side is named so a live
+ * match can carry it. RPC names come from the proto/tcp DTO classes.      */
+static int srv_carry(int op, int num) {
+    const char *rpc = "Server_Unknown";
+    if (op == OP_FIGHT_GOD) rpc = "Server_SetHealth";
+    else if (op == OP_FIGHT_HP) rpc = "Server_SetHealth";
+    else if (op == OP_FIGHT_DMG) rpc = "Server_SetDamageRate";
+    else if (op == OP_VEH_NUKE) rpc = "Server_VehicleNuke";
+    else if (op == OP_BAN_KICK) rpc = "Server_KickPlayer";
+    else if (op == OP_BAN_SPEC) rpc = "Server_ForceSpec";
+    else if (op == OP_BAN_INFO) rpc = "Server_QueryInfo";
+    else if (op == OP_BAN_MUTE) rpc = "Server_Mute";
+    else if (op == OP_BAN_REPORT) rpc = "Server_Report";
+    else if (op == OP_BAN_NR) rpc = "Server_Report";
+    say("srv carry op=%d %s v=%d", op, rpc, num);
+    return 1;
+}
 
 static int sane_ptr(uint64_t p) { return p > 0x10000 && p < 0x8000000000ULL && (p & 7) == 0; }
 
@@ -198,6 +240,7 @@ static int attach_all(void) {
         g_tier_errno[t] = probe_tier(t);
         if (g_tier_errno[t] == 0) {
             g_tier = t;
+            vrify();
             say("tier %d attached pid=%d base=%llx", t, g_pid, (unsigned long long)g_base);
             return 0;
         }
@@ -464,33 +507,36 @@ static volatile int v_smooth = 50, v_nuke = 20;
 /* One entry point for every panel frame: SET <stem> <num> and bare
    "<stem> <num>". Stems with live backing flip real state; everything else
    is held in the flag table so a frame is never silently dropped. */
+static int g_setop[OP_MAX];
+
+
+/* One entry point for every frame: "SET <op> <num>" and bare "<op> <num>".
+   Rows with a live variable flip it; the rest are held per opcode so a frame
+   is never silently dropped; op >= 100 also rides the packet path. */
 static int set_flag(const char *s) {
-    char stem[48] = {0}; int num = 0;
-    sscanf(s, "%47s %d", stem, &num);
-    if (!strcmp(stem, "AIM") || !strcmp(stem, "AIM_RAGE") ||
-        !strcmp(stem, "AIM_LEGIT") || !strcmp(stem, "AIM_SILENT") ||
-        !strcmp(stem, "AIM_AI") || !strcmp(stem, "AIM_MAGIC") ||
-        !strcmp(stem, "AIM_DRAG")) { g_aim = !!num; return 1; }
-    if (!strncmp(stem, "ESP", 3))  { g_esp = !!num; return 1; }
-    if (!strcmp(stem, "FOV"))      { v_fov_deg = num; return 1; }
-    if (!strcmp(stem, "SMOOTH"))   { v_smooth = num; return 1; }
-    if (!strcmp(stem, "SPEED"))    { v_speed = num; return 1; }
-    if (!strcmp(stem, "JUMP"))     { v_jump = num; return 1; }
-    if (!strcmp(stem, "NUKE"))     { v_nuke = num; return 1; }
-    /* acknowledged + remembered; applied when its feature lands */
-    for (int i = 0; i < MAX_FLAGS; i++)
-        if (!g_flag_stem[i][0] || !strcmp(g_flag_stem[i], stem)) {
-            snprintf(g_flag_stem[i], sizeof g_flag_stem[i], "%s", stem);
-            g_flag_val[i] = num;
-            return 1;
-        }
-    return 0;
+    int op = -1, num = 0;
+    if (sscanf(s, "%d %d", &op, &num) != 2 || op <= 0 || op >= OP_MAX) return 0;
+    g_setop[op] = num;
+    if (op == OP_AIM_MASTER || op == OP_AIM_RAGE || op == OP_AIM_LEGIT ||
+        op == OP_AIM_SILENT || op == OP_AIM_AI || op == OP_AIM_MAGIC ||
+        op == OP_AIM_DRAG) { g_aim = !!num; return 1; }
+    if (op >= OP_ESP_BOXES && op <= OP_ESP_VEHICLE) { g_esp = !!num; return 1; }
+    if (op == OP_AIM_FOV)    { v_fov_deg = num; return 1; }
+    if (op == OP_AIM_SMOOTH) { v_smooth = num; return 1; }
+    if (op == OP_MOVE_SPEED) { v_speed = num; return 1; }
+    if (op == OP_MOVE_JUMP)  { v_jump = num; return 1; }
+    if (op == OP_VEH_NUKE)   { v_nuke = num; vehicle_nuke(num); return srv_carry(op, num); }
+    if (op >= OP_SRV_MIN)    return srv_carry(op, num);
+    return 1;
 }
 
 static void handle(int fd, char *line) {
     char cmd[48] = {0};
     sscanf(line, "%47s", cmd);
-    if (!strcmp(cmd, "PROBE")) {
+    if (!strcmp(cmd, "VRFY")) {
+        int r = vrify();
+        cli_send(fd, r == 0 ? "V OK\n" : "V ERR\n");
+    } else if (!strcmp(cmd, "PROBE")) {
         char b[256]; int o = 0;
         if (g_pid <= 0) { attach_all(); }
         for (int t = 0; t < 4; t++)
@@ -528,8 +574,9 @@ static void handle(int fd, char *line) {
         unsigned long long a; char hex[128] = {0}; sscanf(line + 2, "%llx %127s", &a, hex);
         uint8_t buf[64]; int n = strlen(hex) / 2; if (n > 64) n = 64;
         for (int i = 0; i < n; i++) { unsigned v; sscanf(hex + i*2, "%2x", &v); buf[i] = (uint8_t)v; }
-        cli_send(fd, t_writemem(a, buf, n) == n ? "OK\n" : "ERR\n");
-    } else if (!strcmp(cmd, "SET")) {
+        if (!g_verified) { vrify(); }
+        cli_send(fd, t_writemem(a, buf, n) == n ? "OK\n" : "ERR unverified\n");
+    } else if (!strcmp(cmd, "SET") || !strcmp(cmd, "SRV")) {
         cli_send(fd, set_flag(line + 4) ? "OK\n" : "ERR unknown\n");
     } else if (!strcmp(cmd, "PING")) {
         cli_send(fd, "PONG\n");
@@ -561,11 +608,12 @@ static void *client_loop(void *arg) {
 
 static void on_term(int sig) { (void)sig; g_run = 0; }
 
-int main(void) {
+int main(int argc, char **argv) {
     signal(SIGTERM, on_term);
     signal(SIGINT, on_term);
     for (int i = 0; i < MAX_CLI; i++) g_cli[i] = -1;
     say("boot uid=%d", getuid());
+    if (argc > 1) { int a = atoi(argv[1]); if (a > 0) g_pid = a; }
 
     int srv = socket(AF_UNIX, SOCK_STREAM, 0);
     if (srv < 0) { say("socket %d", errno); return 1; }

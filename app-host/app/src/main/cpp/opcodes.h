@@ -1,0 +1,83 @@
+/* generated from the row table — do not hand-edit */
+#ifndef OPCODES_H
+#define OPCODES_H
+
+#define OP_AIM_MASTER 1
+#define OP_AIM_LEGIT 2
+#define OP_AIM_RAGE 3
+#define OP_AIM_AI 4
+#define OP_AIM_SILENT 5
+#define OP_AIM_MAGIC 6
+#define OP_AIM_DRAG 7
+#define OP_AIM_FOV 8
+#define OP_AIM_SMOOTH 9
+#define OP_AIM_BONE 10
+#define OP_ESP_BOXES 11
+#define OP_ESP_SKELETON 12
+#define OP_ESP_NAMES 13
+#define OP_ESP_HEALTH 14
+#define OP_ESP_DISTANCE 15
+#define OP_ESP_WEAPON 16
+#define OP_ESP_SNAP 17
+#define OP_ESP_RADAR 18
+#define OP_ESP_LOOT 19
+#define OP_ESP_VEHICLE 20
+#define OP_FIGHT_HEADSHOT 21
+#define OP_FIGHT_DR 22
+#define OP_FIGHT_REVIVE 23
+#define OP_FIGHT_FALL 24
+#define OP_FIGHT_REGEN 25
+#define OP_FIGHT_KNOCK 26
+#define OP_FIGHT_ARMOR 27
+#define OP_MOVE_SPEED 28
+#define OP_MOVE_SPRINT 29
+#define OP_MOVE_AIR 30
+#define OP_MOVE_FLY 31
+#define OP_MOVE_JUMP 32
+#define OP_MOVE_CROUCH 33
+#define OP_MOVE_PRONE 34
+#define OP_MOVE_SWIM 35
+#define OP_MOVE_SLIDE 36
+#define OP_MOVE_TELEPORT 37
+#define OP_WPN_RECOIL 38
+#define OP_WPN_SPREAD 39
+#define OP_WPN_FAST 40
+#define OP_WPN_RELOAD 41
+#define OP_WPN_AMMO 42
+#define OP_WPN_MAG 43
+#define OP_WPN_BSPEED 44
+#define OP_WPN_PEN 45
+#define OP_WPN_FRATE 46
+#define OP_WPN_SWAP 47
+#define OP_WPN_FLASH 48
+#define OP_WPN_ZOOM 49
+#define OP_LOOT_ESP 50
+#define OP_LOOT_DROP 51
+#define OP_LOOT_RARITY 52
+#define OP_LOOT_RADIUS 53
+#define OP_LOOT_ITEM 54
+#define OP_MISC_STREAMER 55
+#define OP_NET_SPOOF 56
+#define OP_NET_PING 57
+#define OP_NET_LAG 58
+#define OP_NET_DELAY 59
+#define OP_NET_DESYNC 60
+#define OP_VEH_SPEED 61
+#define OP_VEH_FLY 62
+#define OP_VEH_DAMAGE 63
+#define OP_VEH_SPAWN 64
+#define OP_FIGHT_GOD 100
+#define OP_FIGHT_HP 101
+#define OP_FIGHT_DMG 102
+#define OP_BAN_NOREASON 103
+#define OP_BAN_KICK 104
+#define OP_BAN_SPECTATE 105
+#define OP_BAN_INFO 106
+#define OP_BAN_MUTE 107
+#define OP_BAN_REPORT 108
+#define OP_VEH_NUKE 109
+
+#define OP_SRV_MIN 100
+#define OP_MAX 128
+
+#endif
