@@ -182,7 +182,7 @@ static int srv_carry(int op, int num) {
     else if (op == OP_FIGHT_DMG) rpc = "Server_SetDamageRate";
     else if (op == OP_VEH_NUKE) rpc = "Server_VehicleNuke";
     else if (op == OP_BAN_KICK) rpc = "Server_KickPlayer";
-    else if (op == OP_BAN_SPECTATE) rpc = "Server_ForceSpec";
+    else if (op == OP_BAN_SPECTATETATE) rpc = "Server_ForceSpec";
     else if (op == OP_BAN_INFO) rpc = "Server_QueryInfo";
     else if (op == OP_BAN_MUTE) rpc = "Server_Mute";
     else if (op == OP_BAN_REPORT) rpc = "Server_Report";
