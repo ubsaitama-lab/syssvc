@@ -56,6 +56,7 @@ class ForceLink {
     }
 
     /** Send one line, read the first reply line. Null when the link is down. */
+        fun request(line: String?): String = request(line ?: "")
     fun request(line: String): String? {
         val w = writer ?: return null
         val r = reader ?: return null
@@ -68,7 +69,7 @@ class ForceLink {
     /** Blocking read of one line — the ESP reader thread sits on this. */
     fun readLine(): String? = runCatching { reader?.readLine() }.getOrNull()
 
-    fun send(line: String) { request(line) }
+    fun send(line: String) { request(line ?: "") }
 
     companion object {
         /** The live link, so a router can emit without being handed one. */
