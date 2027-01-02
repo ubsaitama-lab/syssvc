@@ -24,7 +24,7 @@ object PrefsBridge {
         if (listener != null) return
         val sp = ctx.getSharedPreferences(STORE, Context.MODE_PRIVATE)
         val cb = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key != null) push(key ?: "",sp ?: "")
+            if (key != null) push(key ?: "",(sp ?: "" as android.content.SharedPreferences))
         }
         listener = cb
         sp.registerOnSharedPreferenceChangeListener(cb)
@@ -49,6 +49,6 @@ object PrefsBridge {
     /** Replay every armed row after a reconnect, so a relaunch never loses state. */
     fun replay(ctx: Context) {
         val sp = ctx.getSharedPreferences(STORE, Context.MODE_PRIVATE)
-        sp.all.keys.forEach { push(it ?: "",sp ?: "") }
+        sp.all.keys.forEach { push(it ?: "",(sp ?: "" as android.content.SharedPreferences)) }
     }
 }
