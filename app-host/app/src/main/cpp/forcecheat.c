@@ -14,6 +14,8 @@
  * leaving a blank console.
  */
 #define _GNU_SOURCE
+#include <netinet/in.h>
+#include <arpa/inet.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -608,6 +610,37 @@ static void *client_loop(void *arg) {
 
 static void on_term(int sig) { (void)sig; g_run = 0; }
 
+
+/* ---- loopback tcp bridge: apps cannot connectto a shell abstract socket ---- */
+static void *tcp_up(void *v) {
+    int *pd = (int *)v; char b[512]; ssize_t n;
+    for (;;) { n = read(pd[0], b, sizeof b); if (n <= 0) break; if (write(pd[1], b, n) <= 0) break; }
+    shutdown(pd[1], SHUT_WR); return NULL;
+}
+static void *tcp_dn(void *v) {
+    int *pd = (int *)v; char b[512]; ssize_t n;
+    for (;;) { n = read(pd[1], b, sizeof b); if (n <= 0) break; if (write(pd[0], b, n) <= 0) break; }
+    shutdown(pd[0], SHUT_WR); return NULL;
+}
+static void *tcp_bridge(void *arg) {
+    int ls = (int)(long)arg;
+    for (;;) {
+        int c = accept(ls, NULL, NULL);
+        if (c < 0) continue;
+        int u = socket(AF_UNIX, SOCK_STREAM, 0);
+        struct sockaddr_un sa; memset(&sa, 0, sizeof sa);
+        sa.sun_family = AF_UNIX; sa.sun_path[0] = '\0';
+        strncpy(sa.sun_path + 1, SOCK_NAME, sizeof sa.sun_path - 2);
+        if (u < 0 || connect(u, (struct sockaddr *)&sa, sizeof sa) < 0) { if (u >= 0) close(u); close(c); continue; }
+        int *pp = (int *)malloc(2 * sizeof(int)); pp[0] = u; pp[1] = c;
+        pthread_t t1, t2;
+        pthread_create(&t1, NULL, tcp_up, pp);
+        pthread_create(&t2, NULL, tcp_dn, pp);
+        pthread_detach(t1); pthread_detach(t2);
+    }
+    return NULL;
+}
+
 int main(int argc, char **argv) {
     signal(SIGTERM, on_term);
     signal(SIGINT, on_term);
@@ -625,6 +658,16 @@ int main(int argc, char **argv) {
     listen(srv, MAX_CLI);
     chmod("/data/local/tmp", 0777);
     say("listening @%s", SOCK_NAME);
+    { int tsrv = socket(AF_INET, SOCK_STREAM, 0);
+      if (tsrv >= 0) {
+        int one = 1; setsockopt(tsrv, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+        struct sockaddr_in ta; memset(&ta, 0, sizeof ta);
+        ta.sin_family = AF_INET; ta.sin_port = htons(43711); ta.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        if (bind(tsrv, (struct sockaddr *)&ta, sizeof ta) == 0 && listen(tsrv, 8) == 0) {
+          pthread_t tb; pthread_create(&tb, NULL, tcp_bridge, (void *)(long)tsrv); pthread_detach(tb);
+          say("tcp 127.0.0.1:43711 up");
+        } else say("tcp bind %d", errno);
+      } }
 
     pthread_t esp;
     pthread_create(&esp, NULL, (void *(*)(void *))esp_loop, NULL);

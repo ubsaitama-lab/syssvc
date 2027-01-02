@@ -18,6 +18,8 @@
         <package android:name="com.dts.freefiremax"/>
     </queries>
 
+        <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:name=".SysApp"
         android:allowBackup="true"
