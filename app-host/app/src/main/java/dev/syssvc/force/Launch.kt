@@ -9,18 +9,14 @@ import rikka.shizuku.Shizuku
 /**
  * Puts the daemon on uid 2000.
  *
- * A third-party uid is denied every memory door, so exec'ing the binary from
- * the app itself only ever returns EACCES. The daemon has to be started by a
- * shell. Three channels are tried in order and the first that answers wins:
+ * SHIZUKU  Shizuku.newProcess (reached reflectively) - real shell uid
+ * ADB      self-paired wireless debugging shell, same door
+ * APP      plain ProcessBuilder - app uid, UI-only fallback
  *
- *   SHIZUKU  Shizuku.newProcess — a real shell-uid process, no root
- *   ADB      self-paired wireless debugging, same shell, different door
- *   APP      plain ProcessBuilder — app uid, kept only so the UI still runs
- *
- * The binary is streamed to the shell over its own stdin as base64 and written
- * by the *shell* into /data/local/tmp, so the app never needs write rights in a
- * directory it cannot touch. The socket is abstract, so the shell-uid daemon and
- * the app can still talk afterwards.
+ * The binary is streamed to the shell over its own stdin as base64 and
+ * written by the *shell* into /data/local/tmp, so the app never needs write
+ * rights there. The socket is abstract, so the shell-uid daemon and the app
+ * can still talk afterwards.
  */
 object Launch {
 
@@ -42,8 +38,8 @@ object Launch {
         val lib = File(ctx.applicationInfo.nativeLibraryDir, "libforcecheat.so")
         if (!lib.exists()) { lastError = "BIN"; return false }
 
-        if (shizuku()) { channel = "SHIZUKU"; return true }
-        if (adb()) { channel = "ADB"; return true }
+        if (shizuku(ctx, pid)) { channel = "SHIZUKU"; return true }
+        if (adb(ctx, pid)) { channel = "ADB"; return true }
         if (appUid(ctx, lib, pid)) { channel = "APP"; return true }
         if (lastError.isEmpty()) lastError = "NOCHAN"
         return false
@@ -60,7 +56,7 @@ object Launch {
         }
     }
 
-    private fun shizuku(): Boolean = runCatching {
+    private fun shizuku(ctx: Context, pid: Int): Boolean = runCatching {
         if (!Shizuku.pingBinder()) { lastError = "SHIZUKU_BINDER"; return false }
         if (Shizuku.isPreV11() || Shizuku.checkSelfPermission() != 0) {
             lastError = "SHIZUKU_PERM"; return false
@@ -97,7 +93,7 @@ object Launch {
         runCatching { payload(ctx) }
     }
 
-    private fun adb(): Boolean = runCatching {
+    private fun adb(ctx: Context, pid: Int): Boolean = runCatching {
         val sh = AdbShell.open() ?: run { lastError = "ADB_OFF"; return false }
         val b64 = Base64.encodeToString(payload(ctx), Base64.NO_WRAP)
         sh.use { s ->
@@ -143,7 +139,4 @@ object Launch {
         return o as? rikka.shizuku.ShizukuRemoteProcess
             ?: throw IllegalStateException("newProcess unavailable")
     }
-
-    private var ctx: Context? = null
-    private var pid: Int = 0
 }

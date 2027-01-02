@@ -8,14 +8,9 @@ import java.security.KeyPairGenerator
 import java.security.Signature
 
 /**
- * Minimal self-paired ADB shell — the fallback when Shizuku is not running.
- *
- * Speaks just enough of the protocol to get a `shell:` stream: CNXN, an RSA
- * token signature, OPEN, then WRTE. Wireless debugging has to be on and this
- * app paired once; without either the caller falls through to app uid.
- *
- * Deliberately small: no sync, no push, no forwarding. The daemon is streamed
- * as base64 through the shell's own stdin, so push is not needed.
+ * Minimal self-paired ADB shell - the fallback when Shizuku is not running.
+ * Speaks just enough protocol to get a shell: stream: CNXN, RSA token
+ * signature, OPEN, WRTE. Wireless debugging must be on and paired once.
  */
 object AdbShell {
 
@@ -65,8 +60,8 @@ object AdbShell {
             val hdr = ByteArray(24)
             if (!readFully(st, hdr)) return null
             val bb = java.nio.ByteBuffer.wrap(hdr).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-            val cmd = bb.int
-            val len = bb.int(12)
+            val cmd = bb.getInt()
+            val len = bb.getInt(12)
             val data = ByteArray(maxOf(len, 0).coerceAtMost(4096))
             if (len > 0) readFully(st, data)
             if (cmd == AUTH) {
@@ -99,6 +94,4 @@ object AdbShell {
             sign()
         }
     }.getOrDefault(ByteArray(0))
-
-    private fun Int.invoke(): Int = this
 }
