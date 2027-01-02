@@ -1,28 +1,25 @@
 package dev.syssvc.force
 
-import android.net.LocalSocket
-import android.net.LocalSocketAddress
 import android.util.Log
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.nio.charset.StandardCharsets
 
 /**
- * One abstract UNIX socket to the forcecheat daemon.
+ * Link to the forcecheat daemon.
  *
- * The socket is the whole point of the design: after this connects, nothing
- * else touches Shizuku, ADB or a permission check — reads and writes are
- * frames on a loopback fd the daemon owns.
- *
- * Android's LocalSocket is used because a plain SocketChannel can only open
- * pathname sockets; the daemon binds the abstract namespace (
- * "syssvc.force"), which needs no writable directory and leaves no socket
- * file behind.
+ * The daemon's abstract socket @syssvc.force is shell-owned (u:r:shell:s0) and
+ * stock SELinux gives untrusted_app no connectto on it, so the app got EACCES
+ * and never saw a tier. Loopback TCP 127.0.0.1:43711 is the channel stock
+ * policy does allow an app; the daemon bridges each TCP client straight into
+ * its abstract listener.
  */
 class ForceLink {
 
-    private var sock: LocalSocket? = null
+    private var sock: Socket? = null
     private var reader: BufferedReader? = null
     private var writer: OutputStreamWriter? = null
 
@@ -33,14 +30,20 @@ class ForceLink {
     fun connect(): Boolean {
         if (connected) return true
         return runCatching {
-            val s = LocalSocket()
-            s.connect(LocalSocketAddress(SOCK, LocalSocketAddress.Namespace.ABSTRACT))
+            val s = Socket()
+            s.tcpNoDelay = true
+            s.connect(InetSocketAddress(HOST, PORT), 1500)
             sock = s
-            reader = BufferedReader(InputStreamReader(s.inputStream, StandardCharsets.UTF_8))
-            writer = OutputStreamWriter(s.outputStream, StandardCharsets.UTF_8)
-            reader?.readLine()
+            reader = BufferedReader(InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8))
+            writer = OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8)
+            // swallow the daemon's greeting if it sends one; never hang on it
+            runCatching {
+                s.soTimeout = 400
+                reader?.readLine()
+            }
+            s.soTimeout = 0
             connected = true
-            Log.i(TAG, "link up")
+            Log.i(TAG, "link up $HOST:$PORT")
             true
         }.getOrElse { e ->
             Log.w(TAG, "link failed: ${e.message}")
@@ -52,30 +55,41 @@ class ForceLink {
     fun drop() {
         connected = false
         runCatching { sock?.close() }
-        sock = null; reader = null; writer = null
+        sock = null
+        reader = null
+        writer = null
     }
 
-    /** Send one line, read the first reply line. Null when the link is down. */
-        fun request(line: String?): String = request(line ?: "")
-    fun request(line: String): String? {
-        val w = writer ?: return null
-        val r = reader ?: return null
+    /** Send one line, read the first reply line. "" when the link is down. */
+    fun request(line: String?): String {
+        val w = writer ?: return ""
+        val r = reader ?: return ""
         return runCatching {
-            w.write(line); w.write("\n"); w.flush()
-            r.readLine()
-        }.getOrElse { drop(); null }
+            w.write(line ?: "")
+            w.write("\n")
+            w.flush()
+            r.readLine() ?: ""
+        }.getOrElse {
+            drop()
+            ""
+        }
     }
 
-    /** Blocking read of one line — the ESP reader thread sits on this. */
-    fun readLine(): String? = runCatching { reader?.readLine() }.getOrNull()
+    fun send(line: String?) {
+        request(line)
+    }
 
-    fun send(line: String) { request(line ?: "") }
+    /** Blocking read of one line - the ESP reader thread sits on this. */
+    fun readLine(): String? = runCatching { reader?.readLine() }.getOrNull()
 
     companion object {
         /** The live link, so a router can emit without being handed one. */
-        @Volatile var held: ForceLink? = null
+        @Volatile
+        var held: ForceLink? = null
 
         const val TAG = "syssvc-link"
         const val SOCK = "syssvc.force"
+        const val HOST = "127.0.0.1"
+        const val PORT = 43711
     }
 }
