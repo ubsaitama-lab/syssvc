@@ -65,7 +65,7 @@ object Launch {
         if (Shizuku.isPreV11() || Shizuku.checkSelfPermission() != 0) {
             lastError = "SHIZUKU_PERM"; return false
         }
-        val p = Shizuku.newProcess(arrayOf("/system/bin/sh"), null, null)
+        val p = shizukuExec(arrayOf("/system/bin/sh"), null, null)
         val b64 = Base64.encodeToString(payload(ctx), Base64.NO_WRAP)
         if (b64.isEmpty()) { lastError = "BIN_EMPTY"; return false }
         p.outputStream.use { out ->
@@ -125,4 +125,25 @@ object Launch {
         lastError = "APP_FAIL"
         false
     }
+
+    private fun shizukuExec(
+        cmd: Array<String>,
+        env: Array<String>?,
+        dir: String?
+    ): rikka.shizuku.ShizukuRemoteProcess {
+        val c = Class.forName("rikka.shizuku.Shizuku")
+        val m = c.getDeclaredMethod(
+            "newProcess",
+            Array<String>::class.java,
+            Array<String>::class.java,
+            String::class.java
+        )
+        m.isAccessible = true
+        val o = m.invoke(null, cmd, env, dir)
+        return o as? rikka.shizuku.ShizukuRemoteProcess
+            ?: throw IllegalStateException("newProcess unavailable")
+    }
+
+    private var ctx: Context? = null
+    private var pid: Int = 0
 }

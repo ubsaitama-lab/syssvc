@@ -99,4 +99,6 @@ object AdbShell {
             sign()
         }
     }.getOrDefault(ByteArray(0))
+
+    private fun Int.invoke(): Int = this
 }
