@@ -43,7 +43,7 @@ object AdbShell {
             drain()
         }
 
-        fun close() = runCatching { s.close() }.let { }
+        override fun close() = runCatching { s.close() }.let { }
 
         fun packet(cmd: Int, arg: Int, data: ByteArray) {
             val h = java.nio.ByteBuffer.allocate(24).order(java.nio.ByteOrder.LITTLE_ENDIAN)
